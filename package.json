@@ -1,0 +1,25 @@
+{
+  "name": "skur-beregner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Statisk fordimensionering af skure efter Eurocode 5 (DK) med tegninger",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/three": "^0.168.0",
+    "puppeteer": "^25.3.0",
+    "typescript": "^5.5.4",
+    "vite": "^5.4.2",
+    "vitest": "^2.0.5"
+  },
+  "dependencies": {
+    "three": "^0.168.0"
+  }
+}
