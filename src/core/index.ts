@@ -6,3 +6,6 @@ export * from "./beam";
 export * from "./dimension";
 export * from "./geometry";
 export * from "./drawings";
+export * from "./foundation";
+export * from "./bracing";
+export * from "./billofmaterials";

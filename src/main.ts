@@ -6,7 +6,14 @@
 import "./ui/styles.css";
 import { dimensionShed } from "./core/dimension";
 import { drawAll } from "./core/drawings";
-import { MIN_PITCH } from "./core/loads";
+import { MIN_PITCH, computeLoads } from "./core/loads";
+import {
+  dimensionFoundation,
+  SOIL_LABEL,
+  type SoilType,
+} from "./core/foundation";
+import { dimensionBracing, type BraceType } from "./core/bracing";
+import { buildBillOfMaterials } from "./core/billofmaterials";
 import { createThreeView, type ThreeHandle } from "./ui/three-view";
 import type {
   CalcInput,
@@ -15,6 +22,20 @@ import type {
   StrengthClass,
   TerrainCategory,
 } from "./core/types";
+
+// Extra design inputs that aren't part of the pure CalcInput.
+interface ExtraConfig {
+  soil: SoilType;
+  braceType: BraceType;
+  bracedBaysLong: number;
+  bracedBaysGable: number;
+}
+const extra: ExtraConfig = {
+  soil: "firm_sand",
+  braceType: "timber_diagonal",
+  bracedBaysLong: 2,
+  bracedBaysGable: 2,
+};
 
 // ---- Default state ----
 const state: CalcInput = {
@@ -36,7 +57,7 @@ const state: CalcInput = {
   material: { roofing: "tagpap", strengthClass: "C24" },
 };
 
-let activeTab: "cross" | "gable" | "side" | "plan" | "3d" = "cross";
+let activeTab: "cross" | "gable" | "side" | "plan" | "3d" | "bom" = "cross";
 let three: ThreeHandle | null = null;
 
 const app = document.getElementById("app")!;
@@ -67,6 +88,17 @@ const TERRAINS: Array<[TerrainCategory, string]> = [
   ["IV", "IV · By, tæt bebyggelse"],
 ];
 const CLASSES: StrengthClass[] = ["C18", "C24", "C30"];
+const SOILS: SoilType[] = [
+  "clay_soft",
+  "loose_sand",
+  "clay_firm",
+  "firm_sand",
+  "gravel",
+];
+const BRACES: Array<[BraceType, string]> = [
+  ["timber_diagonal", "Trædiagonaler (skråstiver)"],
+  ["steel_cross", "Vindkryds (stålstænger)"],
+];
 
 // ---------------------------------------------------------------------------
 // Render shell once, then patch dynamic regions.
@@ -193,6 +225,30 @@ function buildFormHTML(): string {
     </div>
   </div>
 
+  <h2 style="margin-top:22px"><span class="num">4</span> Fundament & afstivning</h2>
+  <div class="field">
+    <label>Jordbund <span class="hint">(bæreevne)</span></label>
+    <select id="soil">
+      ${SOILS.map((v) => `<option value="${v}" ${extra.soil === v ? "selected" : ""}>${SOIL_LABEL[v]}</option>`).join("")}
+    </select>
+  </div>
+  <div class="field">
+    <label>Vindafstivning</label>
+    <select id="brace">
+      ${BRACES.map(([v, t]) => `<option value="${v}" ${extra.braceType === v ? "selected" : ""}>${t}</option>`).join("")}
+    </select>
+  </div>
+  <div class="row2">
+    <div class="field">
+      <label>Afstivede fag <span class="hint">langvæg</span></label>
+      <input type="number" id="baysLong" min="1" max="6" step="1" value="${extra.bracedBaysLong}" inputmode="numeric" />
+    </div>
+    <div class="field">
+      <label>Afstivede fag <span class="hint">gavl</span></label>
+      <input type="number" id="baysGable" min="1" max="4" step="1" value="${extra.bracedBaysGable}" inputmode="numeric" />
+    </div>
+  </div>
+
   <div class="disclaimer">
     ⚠️ Resultatet er en <strong>vejledende fordimensionering</strong> til overslag og materialeindkøb — ikke en stemplet statisk beregning. Få den kontrolleret af en rådgivende ingeniør før udførelse.
   </div>
@@ -222,6 +278,8 @@ function wireForm() {
   num("postSpacing", (v) => (state.geometry.postSpacing = v));
   num("wind", (v) => (state.site.basicWindVelocity = v));
   num("snow", (v) => (state.site.groundSnowLoad = v));
+  num("baysLong", (v) => (extra.bracedBaysLong = Math.max(1, Math.round(v))));
+  num("baysGable", (v) => (extra.bracedBaysGable = Math.max(1, Math.round(v))));
 
   const pitch = document.getElementById("pitch") as HTMLInputElement;
   const pitchVal = document.getElementById("pitch-val")!;
@@ -252,6 +310,20 @@ function wireForm() {
     (e) => {
       state.site.terrain = (e.target as HTMLSelectElement)
         .value as TerrainCategory;
+      renderResults();
+    },
+  );
+  (document.getElementById("soil") as HTMLSelectElement).addEventListener(
+    "change",
+    (e) => {
+      extra.soil = (e.target as HTMLSelectElement).value as SoilType;
+      renderResults();
+    },
+  );
+  (document.getElementById("brace") as HTMLSelectElement).addEventListener(
+    "change",
+    (e) => {
+      extra.braceType = (e.target as HTMLSelectElement).value as BraceType;
       renderResults();
     },
   );
@@ -303,6 +375,84 @@ function memberCard(
   </div>`;
 }
 
+function foundationSection(
+  fnd: import("./core/foundation").FoundationResult,
+): string {
+  return `
+  <div class="subresult">
+    <h3>Punktfundamenter</h3>
+    <div class="subgrid">
+      <div class="subcell"><div class="sv">${fnd.footingSide.toFixed(2)} m</div><div class="sl">Fundamentsside (kvadratisk)</div></div>
+      <div class="subcell"><div class="sv">${fnd.footingDepth.toFixed(2)} m</div><div class="sl">Dybde under terræn</div></div>
+      <div class="subcell"><div class="sv">${fnd.postReactionChar.toFixed(1)} kN</div><div class="sl">Last pr. stolpe (kar.)</div></div>
+      <div class="subcell"><div class="sv ${fnd.ok ? "" : "bad-text"}">${fnd.bearingPressure.toFixed(0)}/${fnd.allowableBearing} kN/m²</div><div class="sl">Jordtryk / tilladt</div></div>
+      <div class="subcell"><div class="sv">${fnd.count} stk</div><div class="sl">Antal fundamenter</div></div>
+      <div class="subcell"><div class="sv">${(fnd.concreteVolume * fnd.count).toFixed(2)} m³</div><div class="sl">Beton i alt</div></div>
+    </div>
+    <ul class="subnotes">${fnd.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
+  </div>`;
+}
+
+function faceRow(f: import("./core/bracing").FaceBracing, label: string): string {
+  const hint = f.ok
+    ? ""
+    : `<div class="bf-hint">Kraften er for stor for ét felt — afstiv flere fag, eller vælg vindkryds i stål.</div>`;
+  return `
+    <div class="brace-face">
+      <div class="bf-head">${label} <span class="${f.ok ? "ok-text" : "bad-text"}">${f.ok ? "✓" : "⚠️"}</span></div>
+      <div class="bf-rec">${f.recommendation}</div>
+      <div class="bf-meta">Vindkraft ${f.windForce.toFixed(1)} kN · kraft i diagonal ${f.diagonalForce.toFixed(1)} kN · vinkel ${f.diagonalAngle.toFixed(0)}°</div>
+      ${hint}
+    </div>`;
+}
+
+function bracingSection(
+  brc: import("./core/bracing").BracingResult,
+): string {
+  return `
+  <div class="subresult">
+    <h3>Vindafstivning</h3>
+    ${faceRow(brc.long, "Langvæg (vind på gavl)")}
+    ${faceRow(brc.gable, "Gavl (vind på langside)")}
+    <ul class="subnotes">${brc.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
+  </div>`;
+}
+
+function bomTable(bom: import("./core/billofmaterials").BomResult): string {
+  const rows = bom.lines
+    .map((l) => {
+      const dim =
+        l.unit === "lbm"
+          ? `${l.qty} stk × ${l.pieceLength.toFixed(2)} m`
+          : `${l.totalMetres.toFixed(1)}`;
+      const stock = l.stockLength ? `${l.stockLength.toFixed(1)} m` : "—";
+      const total =
+        l.unit === "lbm"
+          ? `${l.totalMetres.toFixed(1)} lbm`
+          : `${l.totalMetres.toFixed(1)} ${l.unit}`;
+      return `<tr>
+        <td class="bi">${l.item}</td>
+        <td>${dim}</td>
+        <td>${stock}</td>
+        <td class="bt">${total}</td>
+        <td class="bn">${l.note ?? ""}</td>
+      </tr>`;
+    })
+    .join("");
+  return `
+  <div class="bom">
+    <table class="bom-table">
+      <thead><tr><th>Element</th><th>Antal / mål</th><th>Lagerlængde</th><th>I alt</th><th>Note</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div class="bom-summary">
+      <div><span class="bs-v">${bom.timberVolume.toFixed(2)} m³</span><span class="bs-l">Tømmer i alt (inkl. spild)</span></div>
+      <div><span class="bs-v">${bom.roofingArea.toFixed(1)} m²</span><span class="bs-l">Tagareal (inkl. spild)</span></div>
+    </div>
+    <ul class="subnotes">${bom.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
+  </div>`;
+}
+
 function renderResults() {
   const panel = document.getElementById("results-panel")!;
   let result;
@@ -314,6 +464,14 @@ function renderResults() {
   }
 
   const L = result.loads;
+  // Foundation + bracing reuse the same load model as the members.
+  const loadsForExtras = computeLoads(state);
+  const fnd = dimensionFoundation(state, loadsForExtras, { soil: extra.soil });
+  const brc = dimensionBracing(state, loadsForExtras, {
+    braceType: extra.braceType,
+    bracedBaysLong: extra.bracedBaysLong,
+    bracedBaysGable: extra.bracedBaysGable,
+  });
   const minPitch = MIN_PITCH[state.material.roofing];
   const pitchWarn =
     state.geometry.roofPitch < minPitch
@@ -341,6 +499,9 @@ function renderResults() {
     ${memberCard(result.members.post)}
   </div>
 
+  ${foundationSection(fnd)}
+  ${bracingSection(brc)}
+
   ${pitchWarn}
 
   <div class="tabs" id="tabs">
@@ -349,6 +510,7 @@ function renderResults() {
     <button data-t="side" aria-selected="${activeTab === "side"}">Langside</button>
     <button data-t="plan" aria-selected="${activeTab === "plan"}">Tagplan</button>
     <button data-t="3d" aria-selected="${activeTab === "3d"}">3D</button>
+    <button data-t="bom" aria-selected="${activeTab === "bom"}">Stykliste</button>
   </div>
   <div class="drawing-stage" id="stage"></div>
   <div class="three-hint" id="three-hint" style="display:${activeTab === "3d" ? "block" : "none"}">Træk for at rotere · scroll for at zoome</div>
@@ -383,6 +545,9 @@ function renderStage(result: import("./core/types").CalcResult) {
     three = createThreeView(c, state.geometry);
     // resize after layout settles
     requestAnimationFrame(() => three?.resize());
+  } else if (activeTab === "bom") {
+    const bom = buildBillOfMaterials(state, result);
+    stage.innerHTML = bomTable(bom);
   } else {
     const d = drawAll(state.geometry, result);
     const svg =

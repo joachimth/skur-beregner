@@ -470,3 +470,142 @@ footer a {
   padding: 10px 12px;
   margin-top: 14px;
 }
+
+/* ---- Sub-results: foundation & bracing ---- */
+.subresult {
+  margin: 18px 0;
+  padding: 14px 16px;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+.subresult h3 {
+  font-family: var(--grotesk);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--oak-dark);
+  margin: 0 0 12px;
+}
+.subgrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+.subcell {
+  border-left: 3px solid var(--oak);
+  padding: 5px 10px;
+  background: var(--panel);
+}
+.subcell .sv {
+  font-family: var(--mono);
+  font-size: 16px;
+  font-weight: 600;
+}
+.subcell .sl {
+  font-size: 10.5px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bad-text { color: var(--bad); }
+.ok-text { color: var(--ok); }
+
+.brace-face {
+  border-top: 1px dashed var(--line-strong);
+  padding: 9px 0;
+}
+.brace-face:first-of-type { border-top: 0; }
+.bf-head {
+  font-family: var(--grotesk);
+  font-weight: 600;
+  font-size: 13px;
+}
+.bf-rec {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--blueprint);
+  margin: 2px 0;
+}
+.bf-meta {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.subnotes {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+.subnotes li {
+  font-size: 11.5px;
+  color: var(--ink-soft);
+  margin: 3px 0;
+  line-height: 1.4;
+}
+
+/* ---- Bill of materials ---- */
+.bom { width: 100%; }
+.bom-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.bom-table thead th {
+  text-align: left;
+  font-family: var(--grotesk);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-soft);
+  border-bottom: 2px solid var(--line-strong);
+  padding: 8px 8px;
+}
+.bom-table td {
+  padding: 8px 8px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+.bom-table td.bi { font-weight: 600; }
+.bom-table td.bt {
+  font-family: var(--mono);
+  white-space: nowrap;
+}
+.bom-table td.bn {
+  font-size: 11px;
+  color: var(--ink-soft);
+}
+.bom-summary {
+  display: flex;
+  gap: 24px;
+  margin: 14px 0 4px;
+  flex-wrap: wrap;
+}
+.bom-summary > div {
+  display: flex;
+  flex-direction: column;
+  border-left: 3px solid var(--blueprint);
+  padding: 4px 12px;
+}
+.bom-summary .bs-v {
+  font-family: var(--mono);
+  font-size: 18px;
+  font-weight: 600;
+}
+.bom-summary .bs-l {
+  font-size: 11px;
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+@media (max-width: 560px) {
+  .bom-table td.bn, .bom-table th:last-child { display: none; }
+}
+
+.bf-hint {
+  font-size: 11.5px;
+  color: var(--bad);
+  background: rgba(178, 59, 46, 0.08);
+  border-radius: 6px;
+  padding: 5px 9px;
+  margin-top: 5px;
+}
