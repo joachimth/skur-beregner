@@ -150,6 +150,26 @@ function renderShell() {
   renderResults();
 }
 
+/**
+ * Small gable-end pictogram for each roof type. Consistent 40×30 viewBox, a
+ * shared wall box with a distinct roof silhouette on top. currentColor so it
+ * follows the button's text colour (incl. the pressed/oak state).
+ */
+function roofIcon(t: import("./core/types").RoofType): string {
+  const wall = `<rect x="8" y="17" width="24" height="10" rx="1" fill="none" stroke="currentColor" stroke-width="1.6"/>`;
+  const roof: Record<string, string> = {
+    // symmetric ridge
+    saddle: `<path d="M5 17 L20 6 L35 17 Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`,
+    // single slope
+    mono: `<path d="M6 17 L6 11 L34 6 L34 17 Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`,
+    // hipped: ridge shorter than eaves, sloped ends (trapezoid + hip lines)
+    hip: `<path d="M5 17 L14 7 L26 7 L35 17 Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M14 7 L20 17 M26 7 L20 17" fill="none" stroke="currentColor" stroke-width="1" stroke-opacity="0.7"/>`,
+    // flat: shallow slab with a slight fall
+    flat: `<path d="M5 12 L35 10 L35 14 L5 15 Z" fill="currentColor" fill-opacity="0.18" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>`,
+  };
+  return `<svg class="roof-ico" viewBox="0 0 40 30" width="40" height="30" aria-hidden="true" focusable="false">${roof[t] ?? roof.saddle}${wall}</svg>`;
+}
+
 function buildFormHTML(): string {
   const g = state.geometry;
   const s = state.site;
@@ -159,11 +179,11 @@ function buildFormHTML(): string {
 
   <div class="field">
     <label>Tagtype</label>
-    <div class="seg" id="rooftype">
-      <button data-v="saddle" aria-pressed="${g.roofType === "saddle"}">Sadeltag</button>
-      <button data-v="mono" aria-pressed="${g.roofType === "mono"}">Pulttag</button>
-      <button data-v="hip" aria-pressed="${g.roofType === "hip"}">Valmtag</button>
-      <button data-v="flat" aria-pressed="${g.roofType === "flat"}">Fladt tag</button>
+    <div class="seg seg-roof" id="rooftype">
+      <button data-v="saddle" aria-pressed="${g.roofType === "saddle"}">${roofIcon("saddle")}<span>Sadeltag</span></button>
+      <button data-v="mono" aria-pressed="${g.roofType === "mono"}">${roofIcon("mono")}<span>Pulttag</span></button>
+      <button data-v="hip" aria-pressed="${g.roofType === "hip"}">${roofIcon("hip")}<span>Valmtag</span></button>
+      <button data-v="flat" aria-pressed="${g.roofType === "flat"}">${roofIcon("flat")}<span>Fladt tag</span></button>
     </div>
   </div>
 
@@ -176,6 +196,10 @@ function buildFormHTML(): string {
       <label>Længde <span class="hint">m</span></label>
       <input type="number" id="length" min="1.5" max="20" step="0.1" value="${g.length}" inputmode="decimal" />
     </div>
+  </div>
+  <div class="area-line" id="area-line">
+    <span class="area-lbl">Samlet grundareal</span>
+    <span class="area-val" id="area-val">${(g.width * g.length).toFixed(1)} m²</span>
   </div>
 
   <div class="field">
@@ -264,6 +288,14 @@ function buildFormHTML(): string {
   `;
 }
 
+/** Refresh the "Samlet grundareal" readout from current width × length. */
+function updateAreaLine(): void {
+  const out = document.getElementById("area-val");
+  if (!out) return;
+  const a = state.geometry.width * state.geometry.length;
+  out.textContent = `${a.toFixed(1)} m²`;
+}
+
 // ---------------------------------------------------------------------------
 // Wire form inputs → state → recalc
 // ---------------------------------------------------------------------------
@@ -280,8 +312,14 @@ function wireForm() {
     });
   };
 
-  num("width", (v) => (state.geometry.width = v));
-  num("length", (v) => (state.geometry.length = v));
+  num("width", (v) => {
+    state.geometry.width = v;
+    updateAreaLine();
+  });
+  num("length", (v) => {
+    state.geometry.length = v;
+    updateAreaLine();
+  });
   num("wallHeight", (v) => (state.geometry.wallHeight = v));
   num("rafterSpacing", (v) => (state.geometry.rafterSpacing = v));
   num("postSpacing", (v) => (state.geometry.postSpacing = v));
@@ -652,7 +690,10 @@ function renderStage(result: import("./core/types").CalcResult) {
  * so "Print / gem som PDF" produces a complete sheet regardless of the active
  * tab. Rendered into #print-doc, shown only via @media print.
  */
-function buildPrintDoc(result: import("./core/types").CalcResult): string {
+function buildPrintDoc(
+  result: import("./core/types").CalcResult,
+  view3d?: string | null,
+): string {
   const g = state.geometry;
   const loads = computeLoads(state);
   const fnd = dimensionFoundation(state, loads, { soil: extra.soil });
@@ -710,6 +751,11 @@ function buildPrintDoc(result: import("./core/types").CalcResult): string {
         `<div class="print-drawing"><h3>${title}</h3>${svg}</div>`,
     )
     .join("")}
+  ${
+    view3d
+      ? `<div class="print-drawing print-3d"><h3>3D-model (skematisk)</h3><img src="${view3d}" alt="3D-model af skuret" /></div>`
+      : ""
+  }
   <div class="print-section print-bom">
     <h3>Stykliste</h3>
     ${bomTable(bom)}
@@ -720,18 +766,54 @@ function buildPrintDoc(result: import("./core/types").CalcResult): string {
   </div>`;
 }
 
+/**
+ * Produce a PNG data URL of the 3D model for the print sheet. Reuses the live
+ * 3D instance when the 3D tab is open; otherwise spins up a throwaway off-screen
+ * instance so print works from any tab. Returns null if WebGL is unavailable.
+ */
+function capture3dSnapshot(): string | null {
+  const W = 1000;
+  const H = 640;
+  // A valid PNG data URL is thousands of chars; a failed/blank render yields a
+  // tiny stub. Treat anything implausibly short as "no image" so print gracefully
+  // omits the 3D block instead of embedding a broken picture.
+  const ok = (u: string | null): string | null =>
+    u && u.startsWith("data:image/png") && u.length > 2000 ? u : null;
+  if (three) return ok(three.snapshot(W, H));
+  // Off-screen: give it real dimensions so the camera framing is correct.
+  const holder = document.createElement("div");
+  holder.style.position = "fixed";
+  holder.style.left = "-9999px";
+  holder.style.top = "0";
+  holder.style.width = W + "px";
+  holder.style.height = H + "px";
+  document.body.appendChild(holder);
+  let url: string | null = null;
+  try {
+    const tmp = createThreeView(holder, state.geometry);
+    url = ok(tmp.snapshot(W, H));
+    tmp.dispose();
+  } catch {
+    url = null;
+  } finally {
+    holder.remove();
+  }
+  return url;
+}
+
 function wireResultActions() {
   const print = document.getElementById("print");
   print?.addEventListener("click", () => {
     try {
       const result = dimensionShed(state);
+      const view3d = capture3dSnapshot();
       let doc = document.getElementById("print-doc");
       if (!doc) {
         doc = document.createElement("div");
         doc.id = "print-doc";
         document.body.appendChild(doc);
       }
-      doc.innerHTML = buildPrintDoc(result);
+      doc.innerHTML = buildPrintDoc(result, view3d);
     } catch {
       /* fall back to plain print if anything throws */
     }

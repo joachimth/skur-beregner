@@ -12,6 +12,8 @@ import { isDuopitch, isMonoplane } from "../core/types";
 export interface ThreeHandle {
   dispose: () => void;
   update: (g: ShedGeometry) => void;
+  /** Render one frame at the given pixel size and return a PNG data URL, or null if unavailable. */
+  snapshot: (w: number, h: number) => string | null;
   resize: () => void;
 }
 
@@ -33,7 +35,7 @@ function fallbackHandle(container: HTMLElement): ThreeHandle {
     3D-visning kræver WebGL, som ikke er tilgængelig i denne browser.<br/>
     Brug fanerne <strong>Tværsnit</strong>, <strong>Gavl</strong>, <strong>Langside</strong> og <strong>Tagplan</strong> — de viser samme konstruktion med mål.
   </div>`;
-  return { dispose() {}, update() {}, resize() {} };
+  return { dispose() {}, update() {}, resize() {}, snapshot: () => null };
 }
 
 export function createThreeView(
@@ -44,7 +46,11 @@ export function createThreeView(
 
   let renderer: THREE.WebGLRenderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      preserveDrawingBuffer: true, // required so snapshot()/toDataURL returns pixels
+    });
   } catch {
     return fallbackHandle(container);
   }
@@ -345,5 +351,32 @@ export function createThreeView(
       build(g);
     },
     resize,
+    snapshot(w, h) {
+      try {
+        // Render at a fixed pixel size (independent of the live viewport) so the
+        // print image is crisp regardless of which tab is currently visible.
+        const prevW = renderer.domElement.width;
+        const prevH = renderer.domElement.height;
+        const prevRatio = renderer.getPixelRatio();
+        // Paint an opaque paper-coloured backdrop so the transparent WebGL
+        // buffer doesn't come out black on a printed page.
+        const prevBg = scene.background;
+        scene.background = new THREE.Color(0xf4efe4);
+        renderer.setPixelRatio(1);
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+        renderer.render(scene, camera);
+        const url = renderer.domElement.toDataURL("image/png");
+        // Restore live state.
+        scene.background = prevBg;
+        renderer.setPixelRatio(prevRatio);
+        renderer.setSize(prevW / prevRatio, prevH / prevRatio, false);
+        resize();
+        return url;
+      } catch {
+        return null;
+      }
+    },
   };
 }
