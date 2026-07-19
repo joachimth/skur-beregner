@@ -108,6 +108,12 @@ body {
   grid-template-columns: 1fr;
   gap: 22px;
 }
+/* Grid/flex items default to min-width:auto, which lets intrinsic content
+   (a nowrap value, a range input) blow the 1fr track wider than the viewport
+   and cause horizontal scroll on narrow phones. Force them to be shrinkable. */
+.grid > * {
+  min-width: 0;
+}
 @media (min-width: 900px) {
   .grid {
     grid-template-columns: 360px 1fr;
@@ -195,6 +201,10 @@ select:focus {
   display: flex;
   align-items: center;
   gap: 12px;
+  min-width: 0;
+}
+.slider-row input[type="range"] {
+  min-width: 0;
 }
 input[type="range"] {
   flex: 1;
@@ -228,7 +238,7 @@ input[type="range"] {
   cursor: pointer;
   min-height: 44px;
 }
-.seg button[aria-pressed="true"] {
+.seg button[aria-checked="true"] {
   background: var(--oak);
   color: #23201a;
 }
@@ -276,7 +286,7 @@ input[type="range"] {
   height: 30px;
   color: var(--ink-soft);
 }
-.seg-roof button[aria-pressed="true"] .roof-ico { color: #23201a; }
+.seg-roof button[aria-checked="true"] .roof-ico { color: #23201a; }
 @media (max-width: 480px) {
   .seg-roof button { font-size: 11px; padding: 7px 2px; }
   .seg-roof .roof-ico { width: 34px; height: 26px; }
@@ -403,6 +413,24 @@ input[type="range"] {
   border-bottom: 2px solid var(--line-strong);
   margin-bottom: 14px;
   flex-wrap: wrap;
+}
+/* On phones, 7 tabs wrap to multiple rows and look cluttered. Turn the strip
+   into a single horizontally-scrollable row (iOS-style) instead. */
+@media (max-width: 620px) {
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overflow-y: hidden;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    scroll-snap-align: start;
+  }
 }
 .tabs button {
   border: 0;

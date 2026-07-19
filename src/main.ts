@@ -178,22 +178,22 @@ function buildFormHTML(): string {
   <h2><span class="num">1</span> Mål & konstruktion</h2>
 
   <div class="field">
-    <label>Tagtype</label>
-    <div class="seg seg-roof" id="rooftype">
-      <button data-v="saddle" aria-pressed="${g.roofType === "saddle"}">${roofIcon("saddle")}<span>Sadeltag</span></button>
-      <button data-v="mono" aria-pressed="${g.roofType === "mono"}">${roofIcon("mono")}<span>Pulttag</span></button>
-      <button data-v="hip" aria-pressed="${g.roofType === "hip"}">${roofIcon("hip")}<span>Valmtag</span></button>
-      <button data-v="flat" aria-pressed="${g.roofType === "flat"}">${roofIcon("flat")}<span>Fladt tag</span></button>
+    <label id="rooftype-label">Tagtype</label>
+    <div class="seg seg-roof" id="rooftype" role="radiogroup" aria-labelledby="rooftype-label">
+      <button type="button" role="radio" data-v="saddle" aria-checked="${g.roofType === "saddle"}">${roofIcon("saddle")}<span>Sadeltag</span></button>
+      <button type="button" role="radio" data-v="mono" aria-checked="${g.roofType === "mono"}">${roofIcon("mono")}<span>Pulttag</span></button>
+      <button type="button" role="radio" data-v="hip" aria-checked="${g.roofType === "hip"}">${roofIcon("hip")}<span>Valmtag</span></button>
+      <button type="button" role="radio" data-v="flat" aria-checked="${g.roofType === "flat"}">${roofIcon("flat")}<span>Fladt tag</span></button>
     </div>
   </div>
 
   <div class="row2">
     <div class="field">
-      <label>Bredde <span class="hint">(spænd), m</span></label>
+      <label for="width">Bredde <span class="hint">(spænd), m</span></label>
       <input type="number" id="width" min="1.5" max="12" step="0.1" value="${g.width}" inputmode="decimal" />
     </div>
     <div class="field">
-      <label>Længde <span class="hint">m</span></label>
+      <label for="length">Længde <span class="hint">m</span></label>
       <input type="number" id="length" min="1.5" max="20" step="0.1" value="${g.length}" inputmode="decimal" />
     </div>
   </div>
@@ -203,12 +203,12 @@ function buildFormHTML(): string {
   </div>
 
   <div class="field">
-    <label>Væghøjde ved tagfod <span class="hint">m</span></label>
+    <label for="wallHeight">Væghøjde ved tagfod <span class="hint">m</span></label>
     <input type="number" id="wallHeight" min="1.8" max="4" step="0.05" value="${g.wallHeight}" inputmode="decimal" />
   </div>
 
   <div class="field">
-    <label>Taghældning</label>
+    <label for="pitch">Taghældning</label>
     <div class="slider-row">
       <input type="range" id="pitch" min="3" max="50" step="1" value="${g.roofPitch}" />
       <span class="slider-val" id="pitch-val">${g.roofPitch}°</span>
@@ -217,24 +217,24 @@ function buildFormHTML(): string {
 
   <div class="row2">
     <div class="field">
-      <label>Spærafstand <span class="hint">c/c, m</span></label>
+      <label for="rafterSpacing">Spærafstand <span class="hint">c/c, m</span></label>
       <input type="number" id="rafterSpacing" min="0.3" max="1.2" step="0.05" value="${g.rafterSpacing}" inputmode="decimal" />
     </div>
     <div class="field">
-      <label>Stolpeafstand <span class="hint">c/c, m</span></label>
+      <label for="postSpacing">Stolpeafstand <span class="hint">c/c, m</span></label>
       <input type="number" id="postSpacing" min="0.6" max="4" step="0.1" value="${g.postSpacing}" inputmode="decimal" />
     </div>
   </div>
 
   <h2 style="margin-top:22px"><span class="num">2</span> Tag & materiale</h2>
   <div class="field">
-    <label>Tagbeklædning</label>
+    <label for="roofing">Tagbeklædning</label>
     <select id="roofing">
       ${ROOFINGS.map(([v, t]) => `<option value="${v}" ${m.roofing === v ? "selected" : ""}>${t}</option>`).join("")}
     </select>
   </div>
   <div class="field">
-    <label>Træets styrkeklasse</label>
+    <label for="strength">Træets styrkeklasse</label>
     <select id="strength">
       ${CLASSES.map((c) => `<option value="${c}" ${m.strengthClass === c ? "selected" : ""}>${c}${c === "C24" ? " (standard)" : ""}</option>`).join("")}
     </select>
@@ -242,42 +242,42 @@ function buildFormHTML(): string {
 
   <h2 style="margin-top:22px"><span class="num">3</span> Placering (last)</h2>
   <div class="field">
-    <label>Terrænkategori <span class="hint">(omgivelser)</span></label>
+    <label for="terrain">Terrænkategori <span class="hint">(omgivelser)</span></label>
     <select id="terrain">
       ${TERRAINS.map(([v, t]) => `<option value="${v}" ${s.terrain === v ? "selected" : ""}>${t}</option>`).join("")}
     </select>
   </div>
   <div class="row2">
     <div class="field">
-      <label>Grundvindhast. <span class="hint">vb,0 m/s</span></label>
+      <label for="wind">Grundvindhast. <span class="hint">vb,0 m/s</span></label>
       <input type="number" id="wind" min="20" max="32" step="1" value="${s.basicWindVelocity}" inputmode="numeric" />
     </div>
     <div class="field">
-      <label>Snelast <span class="hint">sk kN/m²</span></label>
+      <label for="snow">Snelast <span class="hint">sk kN/m²</span></label>
       <input type="number" id="snow" min="0.5" max="2.5" step="0.1" value="${s.groundSnowLoad}" inputmode="decimal" />
     </div>
   </div>
 
   <h2 style="margin-top:22px"><span class="num">4</span> Fundament & afstivning</h2>
   <div class="field">
-    <label>Jordbund <span class="hint">(bæreevne)</span></label>
+    <label for="soil">Jordbund <span class="hint">(bæreevne)</span></label>
     <select id="soil">
       ${SOILS.map((v) => `<option value="${v}" ${extra.soil === v ? "selected" : ""}>${SOIL_LABEL[v]}</option>`).join("")}
     </select>
   </div>
   <div class="field">
-    <label>Vindafstivning</label>
+    <label for="brace">Vindafstivning</label>
     <select id="brace">
       ${BRACES.map(([v, t]) => `<option value="${v}" ${extra.braceType === v ? "selected" : ""}>${t}</option>`).join("")}
     </select>
   </div>
   <div class="row2">
     <div class="field">
-      <label>Afstivede fag <span class="hint">langvæg</span></label>
+      <label for="baysLong">Afstivede fag <span class="hint">langvæg</span></label>
       <input type="number" id="baysLong" min="1" max="6" step="1" value="${extra.bracedBaysLong}" inputmode="numeric" />
     </div>
     <div class="field">
-      <label>Afstivede fag <span class="hint">gavl</span></label>
+      <label for="baysGable">Afstivede fag <span class="hint">gavl</span></label>
       <input type="number" id="baysGable" min="1" max="4" step="1" value="${extra.bracedBaysGable}" inputmode="numeric" />
     </div>
   </div>
@@ -383,7 +383,7 @@ function wireForm() {
         .querySelectorAll("button")
         .forEach((x) =>
           x.setAttribute(
-            "aria-pressed",
+            "aria-checked",
             String((x as HTMLElement).dataset.v === state.geometry.roofType),
           ),
         );
@@ -591,14 +591,14 @@ function renderResults() {
   ${pitchWarn}
   ${flatWarn}
 
-  <div class="tabs" id="tabs">
-    <button data-t="cross" aria-selected="${activeTab === "cross"}">Tværsnit</button>
-    <button data-t="gable" aria-selected="${activeTab === "gable"}">Gavl</button>
-    <button data-t="side" aria-selected="${activeTab === "side"}">Langside</button>
-    <button data-t="plan" aria-selected="${activeTab === "plan"}">Tagplan</button>
-    <button data-t="fundament" aria-selected="${activeTab === "fundament"}">Fundament</button>
-    <button data-t="3d" aria-selected="${activeTab === "3d"}">3D</button>
-    <button data-t="bom" aria-selected="${activeTab === "bom"}">Stykliste</button>
+  <div class="tabs" id="tabs" role="tablist" aria-label="Tegninger og stykliste">
+    <button type="button" role="tab" data-t="cross" aria-selected="${activeTab === "cross"}">Tværsnit</button>
+    <button type="button" role="tab" data-t="gable" aria-selected="${activeTab === "gable"}">Gavl</button>
+    <button type="button" role="tab" data-t="side" aria-selected="${activeTab === "side"}">Langside</button>
+    <button type="button" role="tab" data-t="plan" aria-selected="${activeTab === "plan"}">Tagplan</button>
+    <button type="button" role="tab" data-t="fundament" aria-selected="${activeTab === "fundament"}">Fundament</button>
+    <button type="button" role="tab" data-t="3d" aria-selected="${activeTab === "3d"}">3D</button>
+    <button type="button" role="tab" data-t="bom" aria-selected="${activeTab === "bom"}">Stykliste</button>
   </div>
   <div class="drawing-stage" id="stage"></div>
   <div class="three-hint" id="three-hint" style="display:${activeTab === "3d" ? "block" : "none"}">Træk for at rotere · scroll for at zoome</div>
@@ -609,8 +609,8 @@ function renderResults() {
   </div>
 
   <div class="actions">
-    <button class="btn" id="print">Print / gem som PDF</button>
-    <button class="btn ghost" id="reset">Nulstil</button>
+    <button type="button" class="btn" id="print">Print / gem som PDF</button>
+    <button type="button" class="btn ghost" id="reset">Nulstil</button>
   </div>
   `;
 
