@@ -7,6 +7,7 @@
 import * as THREE from "three";
 import { deriveFrame } from "../core/geometry";
 import type { ShedGeometry } from "../core/types";
+import { isDuopitch, isMonoplane } from "../core/types";
 
 export interface ThreeHandle {
   dispose: () => void;
@@ -164,57 +165,55 @@ export function createThreeView(
     const shift = (p: { x: number; y: number; z: number }) =>
       new THREE.Vector3(p.x - cx, p.y, p.z - cz);
 
+    const mono = isMonoplane(g.roofType); // mono + flat: single slope, high side x=0
+    const duo = isDuopitch(g.roofType); // saddle + hip: ridge, two slopes
+    const hip = g.roofType === "hip";
+    // Wall-top height at a given wall x. Monoplane: high side (x=0) rises to
+    // ridgeHeight. Duopitch: both walls at eave height.
+    const wallTop = (wx: number) =>
+      mono ? (wx === 0 ? f.ridgeHeight : g.wallHeight) : g.wallHeight;
+
     // Posts at each corner + intermediate along both long walls
     for (const z of f.postXs) {
       for (const wx of [0, g.width]) {
-        const wallH =
-          g.roofType === "mono"
-            ? wx === 0
-              ? f.ridgeHeight
-              : g.wallHeight
-            : g.wallHeight;
         group.add(
-          beam(
-            shift({ x: wx, y: 0, z }),
-            shift({ x: wx, y: wallH, z }),
-            0.09,
-          ),
+          beam(shift({ x: wx, y: 0, z }), shift({ x: wx, y: wallTop(wx), z }), 0.09),
         );
       }
     }
 
     // Wall plates (rem) along the length on both walls
     for (const wx of [0, g.width]) {
-      const wallH =
-        g.roofType === "mono"
-          ? wx === 0
-            ? f.ridgeHeight
-            : g.wallHeight
-          : g.wallHeight;
       group.add(
         beam(
-          shift({ x: wx, y: wallH, z: 0 }),
-          shift({ x: wx, y: wallH, z: g.length }),
+          shift({ x: wx, y: wallTop(wx), z: 0 }),
+          shift({ x: wx, y: wallTop(wx), z: g.length }),
           0.08,
         ),
       );
     }
 
-    // Ridge beam for saddle
-    if (g.roofType === "saddle") {
+    // Ridge beam for duopitch roofs. Hip: shortened, centred on the length.
+    const ridgeZ0 = hip ? (g.length - f.ridgeLength) / 2 : 0;
+    const ridgeZ1 = hip ? ridgeZ0 + f.ridgeLength : g.length;
+    if (duo) {
       group.add(
         beam(
-          shift({ x: cx, y: f.ridgeHeight, z: 0 }),
-          shift({ x: cx, y: f.ridgeHeight, z: g.length }),
+          shift({ x: cx, y: f.ridgeHeight, z: ridgeZ0 }),
+          shift({ x: cx, y: f.ridgeHeight, z: ridgeZ1 }),
           0.08,
         ),
       );
     }
 
-    // Rafters at each rafterX
+    // Common rafters at each rafterX. For hip, rafters that fall in the hipped
+    // end zones stop at the ridge line ends (kept simple: full rafters only
+    // where the ridge exists; the hips carry the ends).
     for (const z of f.rafterXs) {
-      if (g.roofType === "saddle") {
-        const apex = shift({ x: cx, y: f.ridgeHeight, z });
+      if (duo) {
+        // clamp the apex z into the ridge span so end rafters lean onto the hip
+        const az = hip ? Math.min(Math.max(z, ridgeZ0), ridgeZ1) : z;
+        const apex = shift({ x: cx, y: f.ridgeHeight, z: az });
         group.add(beam(shift({ x: 0, y: g.wallHeight, z }), apex, 0.06));
         group.add(beam(shift({ x: g.width, y: g.wallHeight, z }), apex, 0.06));
       } else {
@@ -228,20 +227,48 @@ export function createThreeView(
       }
     }
 
+    // Hip rafters: from each ridge end down to the two corners at that end.
+    if (hip) {
+      const ends: Array<[number, number]> = [
+        [ridgeZ0, 0],
+        [ridgeZ1, g.length],
+      ];
+      for (const [rz, cornerZ] of ends) {
+        const ridgeEnd = shift({ x: cx, y: f.ridgeHeight, z: rz });
+        group.add(beam(shift({ x: 0, y: g.wallHeight, z: cornerZ }), ridgeEnd, 0.06));
+        group.add(beam(shift({ x: g.width, y: g.wallHeight, z: cornerZ }), ridgeEnd, 0.06));
+      }
+    }
+
     // Translucent roof planes
-    if (g.roofType === "saddle") {
+    if (duo) {
+      // Two main slopes. For a hip the ridge is inset, so the top edge runs
+      // ridgeZ0..ridgeZ1 while the eaves run the full length → trapezoids.
       addRoofPlane(
         shift({ x: 0, y: g.wallHeight, z: 0 }),
         shift({ x: 0, y: g.wallHeight, z: g.length }),
-        shift({ x: cx, y: f.ridgeHeight, z: g.length }),
-        shift({ x: cx, y: f.ridgeHeight, z: 0 }),
+        shift({ x: cx, y: f.ridgeHeight, z: ridgeZ1 }),
+        shift({ x: cx, y: f.ridgeHeight, z: ridgeZ0 }),
       );
       addRoofPlane(
         shift({ x: g.width, y: g.wallHeight, z: 0 }),
         shift({ x: g.width, y: g.wallHeight, z: g.length }),
-        shift({ x: cx, y: f.ridgeHeight, z: g.length }),
-        shift({ x: cx, y: f.ridgeHeight, z: 0 }),
+        shift({ x: cx, y: f.ridgeHeight, z: ridgeZ1 }),
+        shift({ x: cx, y: f.ridgeHeight, z: ridgeZ0 }),
       );
+      // Hip end planes: triangles from the two eave corners up to the ridge end.
+      if (hip) {
+        addTriangle(
+          shift({ x: 0, y: g.wallHeight, z: 0 }),
+          shift({ x: g.width, y: g.wallHeight, z: 0 }),
+          shift({ x: cx, y: f.ridgeHeight, z: ridgeZ0 }),
+        );
+        addTriangle(
+          shift({ x: 0, y: g.wallHeight, z: g.length }),
+          shift({ x: g.width, y: g.wallHeight, z: g.length }),
+          shift({ x: cx, y: f.ridgeHeight, z: ridgeZ1 }),
+        );
+      }
     } else {
       addRoofPlane(
         shift({ x: 0, y: f.ridgeHeight, z: 0 }),
@@ -267,6 +294,14 @@ export function createThreeView(
       a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z,
       a.x, a.y, a.z, c.x, c.y, c.z, d.x, d.y, d.z,
     ]);
+    geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
+    geo.computeVertexNormals();
+    group.add(new THREE.Mesh(geo, roofMat));
+  }
+
+  function addTriangle(a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3) {
+    const geo = new THREE.BufferGeometry();
+    const verts = new Float32Array([a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z]);
     geo.setAttribute("position", new THREE.BufferAttribute(verts, 3));
     geo.computeVertexNormals();
     group.add(new THREE.Mesh(geo, roofMat));

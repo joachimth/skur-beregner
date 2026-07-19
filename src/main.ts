@@ -647,9 +647,96 @@ function renderStage(result: import("./core/types").CalcResult) {
   });
 }
 
+/**
+ * Build a print-only document containing ALL drawings + results + stykliste,
+ * so "Print / gem som PDF" produces a complete sheet regardless of the active
+ * tab. Rendered into #print-doc, shown only via @media print.
+ */
+function buildPrintDoc(result: import("./core/types").CalcResult): string {
+  const g = state.geometry;
+  const loads = computeLoads(state);
+  const fnd = dimensionFoundation(state, loads, { soil: extra.soil });
+  const brc = dimensionBracing(state, loads, {
+    braceType: extra.braceType,
+    bracedBaysLong: extra.bracedBaysLong,
+    bracedBaysGable: extra.bracedBaysGable,
+  });
+  const d = drawAll(g, result, {
+    fnd,
+    brc,
+    bracedBaysLong: extra.bracedBaysLong,
+    braceType: extra.braceType,
+  });
+  const bom = buildBillOfMaterials(state, result);
+  const roofLabel: Record<string, string> = {
+    saddle: "Sadeltag",
+    mono: "Pulttag",
+    hip: "Valmtag",
+    flat: "Fladt tag",
+  };
+  const stamp = new Date().toLocaleDateString("da-DK");
+  const drawings: Array<[string, string]> = [
+    ["Tværsnit", d.crossSection],
+    ["Gavl", d.gable],
+    ["Langside", d.side],
+    ["Tagplan", d.roofPlan],
+    ["Fundament + afstivning", d.foundationBracing],
+  ];
+  return `
+  <div class="print-header">
+    <h1>Skur — fordimensionering</h1>
+    <div class="print-meta">
+      ${roofLabel[g.roofType] ?? g.roofType} ·
+      ${g.width.toFixed(1)}×${g.length.toFixed(1)} m · væghøjde ${g.wallHeight.toFixed(1)} m ·
+      hældning ${g.roofPitch}° · ${stamp}
+    </div>
+  </div>
+  <div class="print-section">
+    <div class="result-banner ${result.allOk ? "ok" : "bad"}">
+      <span class="big">${result.allOk ? "Konstruktionen holder" : "Kræver justering"}</span>
+    </div>
+    <div class="members">
+      ${memberCard(result.members.rafter)}
+      ${memberCard(result.members.batten)}
+      ${memberCard(result.members.wallPlate)}
+      ${memberCard(result.members.post)}
+    </div>
+    ${foundationSection(fnd)}
+    ${bracingSection(brc)}
+  </div>
+  ${drawings
+    .map(
+      ([title, svg]) =>
+        `<div class="print-drawing"><h3>${title}</h3>${svg}</div>`,
+    )
+    .join("")}
+  <div class="print-section print-bom">
+    <h3>Stykliste</h3>
+    ${bomTable(bom)}
+  </div>
+  <div class="print-section">
+    <h3>Beregningsgrundlag & noter</h3>
+    <ul>${result.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
+  </div>`;
+}
+
 function wireResultActions() {
   const print = document.getElementById("print");
-  print?.addEventListener("click", () => window.print());
+  print?.addEventListener("click", () => {
+    try {
+      const result = dimensionShed(state);
+      let doc = document.getElementById("print-doc");
+      if (!doc) {
+        doc = document.createElement("div");
+        doc.id = "print-doc";
+        document.body.appendChild(doc);
+      }
+      doc.innerHTML = buildPrintDoc(result);
+    } catch {
+      /* fall back to plain print if anything throws */
+    }
+    window.print();
+  });
   const reset = document.getElementById("reset");
   reset?.addEventListener("click", () => {
     if (three) {
