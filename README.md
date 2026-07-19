@@ -19,9 +19,9 @@ Web-baseret **statisk fordimensionering af skure** efter **Eurocode 5 (EN 1995-1
 - **Punktfundamenter:** lodret last pr. stolpe → nødvendig kvadratisk fundamentsstørrelse mod jordens bæreevne (jordtype vælges), med dansk frostfri dybde (min. 0,9 m). Giver størrelse, dybde, jordtryk, betonmængde og antal.
 - **Vindafstivning:** vandret vindlast på gavl og langside (netto cp) → dimensionering af enten **trædiagonaler** (tryk med søjlevirkning, EN 1995) eller **vindkryds i stål** (trækstænger). Advarer og vejleder hvis ét felt ikke er nok.
 - **Stykliste til indkøb:** antal og længder af hvert element rundet op til standard lagerlængder, tagareal + undertag, spildtillæg (10 % tømmer / 15 % tag) og samlet tømmervolumen.
-- **Tegninger** (målsatte SVG): tværsnit, gavl, langside og tagplan med spærplacering.
-- **3D-visning:** roterbar trækonstruktion (Three.js) med graceful fallback hvis WebGL mangler.
-- **Tagtyper:** sadeltag og pulttag.
+- **Tegninger** (målsatte SVG): tværsnit, gavl, langside, tagplan og fundament+afstivning — alle med i print/PDF via `window.print()`.
+- **3D-visning:** roterbar trækonstruktion (Three.js) med snapshot til print/PDF. Graceful fallback hvis WebGL mangler.
+- **Tagtyper:** sadeltag, pulttag, valmtag og fladt tag.
 
 ## ⚠️ Vigtigt
 
@@ -32,7 +32,7 @@ Resultatet er en **kvalificeret fordimensionering** til overslag og materialeind
 | | |
 |---|---|
 | Stack | Vite + TypeScript, Three.js |
-| Tests | Vitest (40 tests — laster, bjælke-eftervisning, geometri, tegninger) |
+| Tests | Vitest (76 tests — laster, bjælker, dimensionering, geometri, fundamenter, afstivning, stykliste, tegninger) |
 | Deploy | GitHub Actions → GitHub Pages (workflow-build, kun fra `main`) |
 
 ### Udvikling
@@ -49,17 +49,18 @@ bun run build      # produktions-build (tsc + vite)
 
 Al ingeniørlogik ligger i `src/core/` og er ren, testbar TypeScript uden UI-afhængigheder:
 
-- `loads.ts` — sne, vind, egenlast (EN 1991)
-- `timber.ts` — materialeegenskaber (EN 338, C18/C24/C30), kmod, kdef
-- `beam.ts` — bjælke-eftervisning (bøjning/forskydning/nedbøjning)
-- `dimension.ts` — auto-dimensionering af alle elementer
-- `foundation.ts` — punktfundamenter (bæreevne + frostdybde)
-- `bracing.ts` — vindafstivning (trædiagonaler / stål-vindkryds)
-- `billofmaterials.ts` — stykliste med tømmerlængder og spild
-- `geometry.ts` — geometri-udledning
-- `drawings.ts` — målsatte SVG-tegninger
+- `loads.ts` — sne, vind, egenlast (EN 1991-1-3/1-4 + DK NA)
+- `timber.ts` — materialeegenskaber (EN 338, C18/C24/C30), kmod, kdef, kh
+- `beam.ts` — bjælke-eftervisning (bøjning, forskydning m. kcr, nedbøjning m. krybning)
+- `dimension.ts` — auto-dimensionering af spær, lægter, stolper, rem
+- `foundation.ts` — punktfundamenter (jordtryk, frostdybde, betonvolumen)
+- `bracing.ts` — vindafstivning (trædiagonaler / stål-vindkryds, cp-netto)
+- `billofmaterials.ts` — stykliste med standardlængder, spildtillæg, CSV-eksport
+- `geometry.ts` — geometri (sadel-, pult-, valm- og fladt tag)
+- `drawings.ts` — målsatte SVG-tegninger (tværsnit, gavl, langside, tagplan, fundament)
+- `types.ts` — fælles typer og hjælpefunktioner (RoofType, isDuopitch, isMonoplane)
 
-Testet med Vitest — 66 tests dækker laster, bjælker, dimensionering, geometri, fundamenter, afstivning og stykliste.
+Testet med Vitest — **76 tests** dækker laster, bjælker, dimensionering, geometri, fundamenter, afstivning, stykliste og tegninger.
 
 ## Licens
 
