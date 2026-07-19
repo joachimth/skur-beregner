@@ -13,7 +13,7 @@ import {
   type SoilType,
 } from "./core/foundation";
 import { dimensionBracing, type BraceType } from "./core/bracing";
-import { buildBillOfMaterials } from "./core/billofmaterials";
+import { buildBillOfMaterials, bomToCsv } from "./core/billofmaterials";
 import { createThreeView, type ThreeHandle } from "./ui/three-view";
 import type {
   CalcInput,
@@ -57,7 +57,14 @@ const state: CalcInput = {
   material: { roofing: "tagpap", strengthClass: "C24" },
 };
 
-let activeTab: "cross" | "gable" | "side" | "plan" | "3d" | "bom" = "cross";
+let activeTab:
+  | "cross"
+  | "gable"
+  | "side"
+  | "plan"
+  | "fundament"
+  | "3d"
+  | "bom" = "cross";
 let three: ThreeHandle | null = null;
 
 const app = document.getElementById("app")!;
@@ -155,6 +162,8 @@ function buildFormHTML(): string {
     <div class="seg" id="rooftype">
       <button data-v="saddle" aria-pressed="${g.roofType === "saddle"}">Sadeltag</button>
       <button data-v="mono" aria-pressed="${g.roofType === "mono"}">Pulttag</button>
+      <button data-v="hip" aria-pressed="${g.roofType === "hip"}">Valmtag</button>
+      <button data-v="flat" aria-pressed="${g.roofType === "flat"}">Fladt tag</button>
     </div>
   </div>
 
@@ -418,6 +427,22 @@ function bracingSection(
   </div>`;
 }
 
+/** Trigger a browser download of a CSV string with a UTF-8 BOM (for Excel). */
+function downloadCsv(csv: string): void {
+  const blob = new Blob(["\uFEFF" + csv], {
+    type: "text/csv;charset=utf-8;",
+  });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const stamp = new Date().toISOString().slice(0, 10);
+  a.href = url;
+  a.download = `skur-stykliste-${stamp}.csv`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
 function bomTable(bom: import("./core/billofmaterials").BomResult): string {
   const rows = bom.lines
     .map((l) => {
@@ -441,6 +466,9 @@ function bomTable(bom: import("./core/billofmaterials").BomResult): string {
     .join("");
   return `
   <div class="bom">
+    <div class="bom-actions">
+      <button id="csv-btn" class="csv-btn" type="button">⬇ Download CSV (Excel)</button>
+    </div>
     <table class="bom-table">
       <thead><tr><th>Element</th><th>Antal / mål</th><th>Lagerlængde</th><th>I alt</th><th>Note</th></tr></thead>
       <tbody>${rows}</tbody>
@@ -477,6 +505,26 @@ function renderResults() {
     state.geometry.roofPitch < minPitch
       ? `<div class="disclaimer">⚠️ ${state.material.roofing} anbefales normalt ved mindst ${minPitch}° taghældning — nuværende ${state.geometry.roofPitch}° kan give tæthedsproblemer.</div>`
       : "";
+  // Flat roofs: DK practice needs a minimum fall (≥ 1:40 ≈ 1.4°) and a
+  // membrane roofing (tagpap). Warn if the fall or the roofing is unsuitable.
+  const flatWarn =
+    state.geometry.roofType === "flat"
+      ? (() => {
+          const notes: string[] = [];
+          if (state.geometry.roofPitch < 1.4)
+            notes.push(
+              `fald på ${state.geometry.roofPitch}° er under anbefalet minimum 1:40 (≈1,4°) for afvanding`,
+            );
+          if (state.material.roofing !== "tagpap")
+            notes.push(
+              `fladt tag bør udføres med tagpap/membran, ikke ${state.material.roofing}`,
+            );
+          notes.push(
+            "snelasten regnes med formfaktor μ=0,8 (fladt tag samler mest sne)",
+          );
+          return `<div class="disclaimer">🏳️ Fladt tag: ${notes.join("; ")}.</div>`;
+        })()
+      : "";
 
   panel.innerHTML = `
   <h2><span class="num">✓</span> Resultat</h2>
@@ -503,12 +551,14 @@ function renderResults() {
   ${bracingSection(brc)}
 
   ${pitchWarn}
+  ${flatWarn}
 
   <div class="tabs" id="tabs">
     <button data-t="cross" aria-selected="${activeTab === "cross"}">Tværsnit</button>
     <button data-t="gable" aria-selected="${activeTab === "gable"}">Gavl</button>
     <button data-t="side" aria-selected="${activeTab === "side"}">Langside</button>
     <button data-t="plan" aria-selected="${activeTab === "plan"}">Tagplan</button>
+    <button data-t="fundament" aria-selected="${activeTab === "fundament"}">Fundament</button>
     <button data-t="3d" aria-selected="${activeTab === "3d"}">3D</button>
     <button data-t="bom" aria-selected="${activeTab === "bom"}">Stykliste</button>
   </div>
@@ -548,8 +598,22 @@ function renderStage(result: import("./core/types").CalcResult) {
   } else if (activeTab === "bom") {
     const bom = buildBillOfMaterials(state, result);
     stage.innerHTML = bomTable(bom);
+    const csvBtn = document.getElementById("csv-btn");
+    csvBtn?.addEventListener("click", () => downloadCsv(bomToCsv(bom)));
   } else {
-    const d = drawAll(state.geometry, result);
+    const loadsForDraw = computeLoads(state);
+    const fnd = dimensionFoundation(state, loadsForDraw, { soil: extra.soil });
+    const brc = dimensionBracing(state, loadsForDraw, {
+      braceType: extra.braceType,
+      bracedBaysLong: extra.bracedBaysLong,
+      bracedBaysGable: extra.bracedBaysGable,
+    });
+    const d = drawAll(state.geometry, result, {
+      fnd,
+      brc,
+      bracedBaysLong: extra.bracedBaysLong,
+      braceType: extra.braceType,
+    });
     const svg =
       activeTab === "cross"
         ? d.crossSection
@@ -557,7 +621,9 @@ function renderStage(result: import("./core/types").CalcResult) {
           ? d.gable
           : activeTab === "side"
             ? d.side
-            : d.roofPlan;
+            : activeTab === "fundament"
+              ? d.foundationBracing
+              : d.roofPlan;
     stage.innerHTML = svg;
   }
 

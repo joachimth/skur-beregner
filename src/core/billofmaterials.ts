@@ -7,6 +7,7 @@
 
 import { deriveFrame } from "./geometry";
 import type { CalcInput, CalcResult, MemberResult } from "./types";
+import { isDuopitch } from "./types";
 
 /** Standard purchasable timber lengths in Denmark [m]. */
 export const STD_STOCK_LENGTHS = [2.4, 3.0, 3.6, 4.2, 4.8, 5.4, 6.0];
@@ -88,13 +89,26 @@ export function buildBillOfMaterials(
 
   const lines: BomLine[] = [];
 
-  // --- Spær (rafters). saddle → 2 per rafter position; mono → 1 each. ---
-  const raftersPerPos = g.roofType === "saddle" ? 2 : 1;
+  // --- Spær (rafters). Duopitch (saddle/hip) → 2 per rafter position; mono/flat → 1. ---
+  const raftersPerPos = isDuopitch(g.roofType) ? 2 : 1;
   const rafterQty = frame.rafterCount * raftersPerPos;
   const rafterLen = frame.rafterLength + 0.15; // + overhang/eave allowance
   lines.push(
     timberLine("Spær", rafter, rafterQty, rafterLen, `${frame.rafterCount} spærfag`),
   );
+
+  // --- Gratspær (hip rafters), only for hip roofs. ---
+  if (frame.hipRafterCount > 0) {
+    lines.push(
+      timberLine(
+        "Gratspær",
+        rafter,
+        frame.hipRafterCount,
+        frame.hipRafterLength + 0.15,
+        "valmtag — 4 grater til hjørnerne",
+      ),
+    );
+  }
 
   // --- Rem (wall plates): one per long wall, made of stock lengths. ---
   const remPerWall = Math.ceil(g.length / roundToStock(Math.min(g.length, 6)));
@@ -111,7 +125,7 @@ export function buildBillOfMaterials(
   // --- Taglægter (battens): rows up each slope × slopes × length. ---
   const battenSpacing = 0.35; // m, matches dimension.ts
   const rowsPerSlope = Math.ceil(frame.rafterLength / battenSpacing) + 1;
-  const slopes = g.roofType === "saddle" ? 2 : 1;
+  const slopes = isDuopitch(g.roofType) ? 2 : 1;
   // number of pieces = rows × slopes × (length / stock length), rounded up
   const battenPiecesPerRow = Math.ceil(g.length / 4.8);
   const battenQty = rowsPerSlope * slopes * battenPiecesPerRow;
@@ -200,4 +214,58 @@ function roofingLabel(input: CalcInput): string {
     fibercement: "fibercement",
   };
   return map[input.material.roofing] ?? input.material.roofing;
+}
+
+// ---------------------------------------------------------------------------
+// CSV EXPORT — Danish-Excel friendly: semicolon delimiter, comma decimals,
+// quoted fields. Prepend a UTF-8 BOM at download time so Excel reads æøå.
+// ---------------------------------------------------------------------------
+
+/** Format a number with a comma decimal separator (Danish locale). */
+function nk(n: number, decimals = 2): string {
+  return n.toFixed(decimals).replace(".", ",");
+}
+
+/** Escape a CSV field for semicolon-separated output. */
+function csvField(s: string): string {
+  const needsQuote = /[";\n]/.test(s);
+  const esc = s.replace(/"/g, '""');
+  return needsQuote ? `"${esc}"` : esc;
+}
+
+/**
+ * Render a bill of materials as a semicolon-separated CSV string
+ * (without BOM). Columns match the on-screen table plus explicit numeric
+ * columns so it is usable directly in a spreadsheet.
+ */
+export function bomToCsv(bom: BomResult): string {
+  const rows: string[][] = [];
+  rows.push([
+    "Element",
+    "Dimension",
+    "Antal (stk)",
+    "Længde pr. stk (m)",
+    "Lagerlængde (m)",
+    "I alt",
+    "Enhed",
+    "Note",
+  ]);
+  for (const l of bom.lines) {
+    rows.push([
+      l.item,
+      l.section,
+      String(l.qty),
+      l.pieceLength ? nk(l.pieceLength) : "",
+      l.stockLength ? nk(l.stockLength, 1) : "",
+      nk(l.totalMetres, 1),
+      l.unit,
+      l.note ?? "",
+    ]);
+  }
+  // Blank line + summary rows.
+  rows.push([]);
+  rows.push(["Tømmer i alt (inkl. spild)", "", "", "", "", nk(bom.timberVolume), "m³", ""]);
+  rows.push(["Tagareal (inkl. spild)", "", "", "", "", nk(bom.roofingArea, 1), "m²", ""]);
+
+  return rows.map((r) => r.map(csvField).join(";")).join("\r\n");
 }

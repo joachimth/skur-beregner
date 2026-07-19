@@ -11,6 +11,7 @@ import type {
   RoofingMaterial,
   TerrainCategory,
 } from "./types";
+import { isDuopitch } from "./types";
 
 const deg2rad = (d: number) => (d * Math.PI) / 180;
 
@@ -152,9 +153,9 @@ export function computeLoads(input: CalcInput): LoadResult {
 
   // Reference height ≈ ridge height for a shed = wall + rise.
   const rise =
-    geometry.roofType === "saddle"
-      ? (geometry.width / 2) * Math.tan(deg2rad(geometry.roofPitch))
-      : geometry.width * Math.tan(deg2rad(geometry.roofPitch));
+    (isDuopitch(geometry.roofType)
+      ? geometry.width / 2
+      : geometry.width) * Math.tan(deg2rad(geometry.roofPitch));
   const refHeight = geometry.wallHeight + rise;
 
   const qp = peakVelocityPressure(

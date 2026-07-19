@@ -609,3 +609,27 @@ footer a {
   padding: 5px 9px;
   margin-top: 5px;
 }
+
+/* ---- Stykliste CSV export ---- */
+.bom-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: 12px;
+}
+.csv-btn {
+  border: 1.5px solid var(--blueprint);
+  background: var(--paper);
+  color: var(--blueprint);
+  font-family: var(--grotesk);
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 14px;
+  border-radius: var(--radius);
+  cursor: pointer;
+  min-height: 40px;
+  transition: background 0.12s, color 0.12s;
+}
+.csv-btn:hover {
+  background: var(--blueprint);
+  color: #fff;
+}

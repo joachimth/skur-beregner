@@ -5,8 +5,12 @@
 // ============================================================================
 
 import type { ShedGeometry } from "./types";
+import { isDuopitch } from "./types";
 
 const deg2rad = (d: number) => (d * Math.PI) / 180;
+
+/** Hip inset: how far each hip end slopes in from the gable, as a fraction of run. */
+const HIP_INSET_FRAC = 1.0; // ridge shortened by one run at each end (45° hips in plan)
 
 export interface Pt {
   x: number;
@@ -38,10 +42,18 @@ export interface ShedFrame {
   rafterXs: number[];
   /** X positions of posts along the length. */
   postXs: number[];
+  /** Ridge length along the building [m]. Equals length for saddle/mono; shorter for hip; 0 for flat pitch handled as mono. */
+  ridgeLength: number;
+  /** Number of hip rafters (0 for non-hip roofs). */
+  hipRafterCount: number;
+  /** Length of a single hip rafter [m] (0 for non-hip). */
+  hipRafterLength: number;
 }
 
 export function deriveFrame(g: ShedGeometry): ShedFrame {
-  const isSaddle = g.roofType === "saddle";
+  // Hip behaves like a saddle in cross-section; flat behaves like mono.
+  const isSaddle = isDuopitch(g.roofType);
+  const isHip = g.roofType === "hip";
   const run = isSaddle ? g.width / 2 : g.width;
   const rise = run * Math.tan(deg2rad(g.roofPitch));
   const ridgeHeight = g.wallHeight + rise;
@@ -101,6 +113,16 @@ export function deriveFrame(g: ShedGeometry): ShedFrame {
   const rafterXs = spread(g.length, rafterCount);
   const postXs = spread(g.length, postCount);
 
+  // ---- Hip geometry: the ridge is shortened by one run at each end, and four
+  // hip rafters run from the ridge ends down to the building corners. ----
+  const hipInset = isHip ? Math.min(run * HIP_INSET_FRAC, g.length / 2 - 0.1) : 0;
+  const ridgeLength = isHip ? Math.max(0.1, g.length - 2 * hipInset) : g.length;
+  const hipRafterCount = isHip ? 4 : 0;
+  // A hip rafter spans diagonally: horizontal projection = hypot(run, hipInset).
+  const hipRafterLength = isHip
+    ? Math.hypot(Math.hypot(run, hipInset), rise)
+    : 0;
+
   // ---- Side elevation (length × height at eave, with roof line above) ----
   // For simplicity the side outline is the eave rectangle plus the ridge line
   // projected as a horizontal top for saddle (ridge runs along length).
@@ -136,6 +158,9 @@ export function deriveFrame(g: ShedGeometry): ShedFrame {
     side,
     rafterXs,
     postXs,
+    ridgeLength,
+    hipRafterCount,
+    hipRafterLength,
   };
 }
 

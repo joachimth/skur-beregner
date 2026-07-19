@@ -10,6 +10,7 @@
 // ============================================================================
 
 import type { CalcInput, LoadResult } from "./types";
+import { isDuopitch } from "./types";
 
 const deg2rad = (d: number) => (d * Math.PI) / 180;
 
@@ -77,8 +78,9 @@ export function dimensionFoundation(
 ): FoundationResult {
   const { geometry } = input;
   const cosP = Math.cos(deg2rad(geometry.roofPitch));
-  const horizRun =
-    geometry.roofType === "saddle" ? geometry.width / 2 : geometry.width;
+  const horizRun = isDuopitch(geometry.roofType)
+    ? geometry.width / 2
+    : geometry.width;
 
   // Roof plan loads (per m² of plan):
   const roofPlan_g = loads.deadRoof / cosP; // dead

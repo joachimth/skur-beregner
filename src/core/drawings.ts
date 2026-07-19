@@ -9,6 +9,8 @@
 
 import { deriveFrame, type Pt, type ShedFrame } from "./geometry";
 import type { ShedGeometry, CalcResult } from "./types";
+import type { FoundationResult } from "./foundation";
+import type { BracingResult, BraceType } from "./bracing";
 
 interface DrawOpts {
   width: number; // px canvas width
@@ -260,13 +262,130 @@ export function drawRoofPlan(
   for (const x of f.rafterXs) {
     parts.push(line({ x, y: 0 }, { x, y: g.width }, t, o));
   }
-  // ridge line for saddle
-  if (g.roofType === "saddle") {
-    parts.push(line({ x: 0, y: g.width / 2 }, { x: g.length, y: g.width / 2 }, t, o, true));
+  const midY = g.width / 2;
+  if (g.roofType === "saddle" || g.roofType === "mono") {
+    // saddle: ridge along centre; mono: (schematic) high-eave line at centre
+    if (g.roofType === "saddle") {
+      parts.push(line({ x: 0, y: midY }, { x: g.length, y: midY }, t, o, true));
+    }
+  } else if (g.roofType === "hip") {
+    // shortened ridge + four diagonal hips to the corners
+    const inset = (g.length - f.ridgeLength) / 2;
+    const rA: Pt = { x: inset, y: midY };
+    const rB: Pt = { x: g.length - inset, y: midY };
+    parts.push(line(rA, rB, t, o, true)); // ridge
+    parts.push(line(rA, { x: 0, y: 0 }, t, o, true)); // hips
+    parts.push(line(rA, { x: 0, y: g.width }, t, o, true));
+    parts.push(line(rB, { x: g.length, y: 0 }, t, o, true));
+    parts.push(line(rB, { x: g.length, y: g.width }, t, o, true));
   }
+  // flat: no ridge line (single low-slope plane)
   parts.push(dimH({ x: 0, y: 0 }, { x: g.length, y: 0 }, 0.5, fmt(g.length), t, o));
   parts.push(dimV({ x: 0, y: 0 }, { x: 0, y: g.width }, 0.5, fmt(g.width), t, o));
   return svgWrap(parts.join("\n"), o, "Tagplan (spærplacering)");
+}
+
+/** Filled rectangle in model coords (used for footings / posts). */
+function rectM(x: number, y: number, w: number, h: number, t: Transform, fill: string, stroke: string): string {
+  const [x1, y1] = tx({ x, y: y + h }, t); // top-left after flip
+  const wpx = round(w * t.sx);
+  const hpx = round(h * t.sy);
+  return `<rect x="${x1}" y="${y1}" width="${wpx}" height="${hpx}" fill="${fill}" stroke="${stroke}" stroke-width="1.4"/>`;
+}
+
+/**
+ * Foundation + bracing drawing: a long-wall elevation showing point footings
+ * under each post (buried to frost depth) and the wind brace / cross in the
+ * braced bay(s), with the key dimensions and forces called out.
+ */
+export function drawFoundationBracing(
+  g: ShedGeometry,
+  fnd: FoundationResult,
+  brc: BracingResult,
+  bracedBaysLong: number,
+  braceType: BraceType,
+  opts: Partial<DrawOpts> = {},
+): string {
+  const o = { ...DEFAULTS, ...opts };
+  const f = deriveFrame(g);
+  const depth = fnd.footingDepth;
+  const side = fnd.footingSide;
+  // Model bbox: full length, from below the footing up to the eave.
+  const bbox: Pt[] = [
+    { x: -0.3, y: -depth - 0.2 },
+    { x: g.length + 0.3, y: g.wallHeight + 0.2 },
+  ];
+  const t = fitTransform(bbox, o);
+  const parts: string[] = [];
+
+  // --- Terrain line + light hatch below it ---
+  const [gx1, gy1] = tx({ x: -0.3, y: 0 }, t);
+  const [gx2] = tx({ x: g.length + 0.3, y: 0 }, t);
+  parts.push(
+    `<line x1="${gx1}" y1="${gy1}" x2="${gx2}" y2="${gy1}" stroke="${o.stroke}" stroke-width="1.6"/>`,
+  );
+  for (let hx = gx1; hx < gx2; hx += 10) {
+    parts.push(`<line x1="${hx}" y1="${gy1}" x2="${hx - 6}" y2="${gy1 + 8}" stroke="#8a7f6a" stroke-width="0.8"/>`);
+  }
+
+  // --- Posts + footings at each post position ---
+  const postW = 0.1; // schematic post width [m]
+  for (const px of f.postXs) {
+    // post from ground to eave
+    parts.push(rectM(px - postW / 2, 0, postW, g.wallHeight, t, "rgba(160,120,60,0.25)", o.stroke));
+    // square footing centred on post, buried to depth
+    parts.push(rectM(px - side / 2, -depth, side, depth, t, "rgba(120,140,160,0.18)", o.stroke));
+  }
+
+  // --- Bracing in the first N bays (diagonal timber or steel cross) ---
+  const bays = Math.min(bracedBaysLong, Math.max(1, f.postXs.length - 1));
+  for (let b = 0; b < bays; b++) {
+    const xL = f.postXs[b];
+    const xR = f.postXs[b + 1];
+    if (xR == null) break;
+    const bottom = 0;
+    const top = g.wallHeight;
+    if (braceType === "steel_cross") {
+      // wind cross: both diagonals, dashed thin (tension rods)
+      parts.push(line({ x: xL, y: bottom }, { x: xR, y: top }, t, o, true));
+      parts.push(line({ x: xR, y: bottom }, { x: xL, y: top }, t, o, true));
+    } else {
+      // single timber diagonal
+      const [dx1, dy1] = tx({ x: xL, y: bottom }, t);
+      const [dx2, dy2] = tx({ x: xR, y: top }, t);
+      parts.push(`<line x1="${dx1}" y1="${dy1}" x2="${dx2}" y2="${dy2}" stroke="${o.stroke}" stroke-width="2.4"/>`);
+    }
+  }
+
+  // --- Dimensions: overall length, footing side, footing depth ---
+  parts.push(dimH({ x: 0, y: 0 }, { x: g.length, y: 0 }, depth + 0.5, fmt(g.length), t, o));
+  // footing side on the first footing
+  const fx = f.postXs[0];
+  parts.push(
+    dimH({ x: fx - side / 2, y: -depth }, { x: fx + side / 2, y: -depth }, 0.25, fmt(side), t, o),
+  );
+  // footing depth on the first footing (vertical)
+  parts.push(
+    dimV({ x: fx - side / 2, y: -depth }, { x: fx - side / 2, y: 0 }, 0.3, fmt(depth), t, o),
+  );
+
+  // --- Callout labels ---
+  const braceTxt =
+    braceType === "steel_cross"
+      ? `Vindkryds (stål): ${brc.long.recommendation}`
+      : `Diagonal (træ): ${brc.long.recommendation}`;
+  const lines2 = [
+    `Punktfundament ${(side * 1000).toFixed(0)}×${(side * 1000).toFixed(0)} mm, dybde ${(depth * 1000).toFixed(0)} mm (frostfri)`,
+    `Jordtryk ${fnd.bearingPressure.toFixed(0)} / tilladt ${fnd.allowableBearing.toFixed(0)} kN/m²`,
+    `${braceTxt} — ${bays} afstivet fag, vinkel ${brc.long.diagonalAngle.toFixed(0)}°`,
+  ];
+  lines2.forEach((txt, i) => {
+    parts.push(
+      `<text x="12" y="${o.height - 14 - (lines2.length - 1 - i) * 15}" fill="${o.text}" font-size="11">${txt}</text>`,
+    );
+  });
+
+  return svgWrap(parts.join("\n"), o, "Fundament + afstivning (langvæg)");
 }
 
 export interface DrawingSet {
@@ -274,14 +393,33 @@ export interface DrawingSet {
   gable: string;
   side: string;
   roofPlan: string;
+  foundationBracing: string;
 }
 
-export function drawAll(g: ShedGeometry, result: CalcResult): DrawingSet {
+export interface DrawExtras {
+  fnd: FoundationResult;
+  brc: BracingResult;
+  bracedBaysLong: number;
+  braceType: BraceType;
+}
+
+export function drawAll(
+  g: ShedGeometry,
+  result: CalcResult,
+  extras: DrawExtras,
+): DrawingSet {
   return {
     crossSection: drawCrossSection(g, result),
     gable: drawGable(g, result),
     side: drawSide(g, result),
     roofPlan: drawRoofPlan(g, result),
+    foundationBracing: drawFoundationBracing(
+      g,
+      extras.fnd,
+      extras.brc,
+      extras.bracedBaysLong,
+      extras.braceType,
+    ),
   };
 }
 

@@ -4,7 +4,17 @@
 // ============================================================================
 
 /** Roof geometry type supported by the calculator. */
-export type RoofType = "saddle" | "mono"; // sadeltag | pulttag
+export type RoofType = "saddle" | "mono" | "hip" | "flat";
+// sadeltag | pulttag | valmtag | fladt tag
+
+/** True for roof types with a central ridge and two main slopes (saddle + hip). */
+export function isDuopitch(t: RoofType): boolean {
+  return t === "saddle" || t === "hip";
+}
+/** True for single-plane roofs (mono + flat). */
+export function isMonoplane(t: RoofType): boolean {
+  return t === "mono" || t === "flat";
+}
 
 /** Danish terrain category per EN 1991-1-4 DK NA (simplified to the practical set). */
 export type TerrainCategory = "0" | "I" | "II" | "III" | "IV";

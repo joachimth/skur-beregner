@@ -14,6 +14,7 @@
 
 import { STRENGTH_CLASSES } from "./timber";
 import type { CalcInput, LoadResult } from "./types";
+import { isDuopitch } from "./types";
 
 const deg2rad = (d: number) => (d * Math.PI) / 180;
 
@@ -159,9 +160,13 @@ export function dimensionBracing(
   // Reference wall height for wind area: eave height (walls); the gable also
   // sees the triangle up to the ridge, approximated by adding half the rise.
   const rise =
-    (geometry.roofType === "saddle" ? geometry.width / 2 : geometry.width) *
+    (isDuopitch(geometry.roofType) ? geometry.width / 2 : geometry.width) *
     Math.tan(deg2rad(geometry.roofPitch));
-  const gableHeight = geometry.wallHeight + rise / 2; // avg height of gable face
+  // Hip roofs cut the gable triangle off (lower wind area); flat roofs have
+  // essentially no gable triangle. Saddle/mono see the full half-rise addition.
+  const gableRiseFactor =
+    geometry.roofType === "hip" ? 0.25 : geometry.roofType === "flat" ? 0.0 : 0.5;
+  const gableHeight = geometry.wallHeight + rise * gableRiseFactor;
 
   // Long wall face: length × eave height. Wind on gable pushes along length →
   // resisted by bracing in the LONG walls. Gable face: width × gableHeight,

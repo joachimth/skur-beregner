@@ -14,6 +14,7 @@ import {
   selfWeightPerMetre,
 } from "./timber";
 import type { CalcInput, CalcResult, MemberResult } from "./types";
+import { isDuopitch } from "./types";
 
 const deg2rad = (d: number) => (d * Math.PI) / 180;
 
@@ -79,9 +80,10 @@ export function dimensionShed(input: CalcInput): CalcResult {
   const sections = sortedSections();
 
   // ---- Geometry helpers ----
-  // Rafter span along the slope (for saddle: half-width / cos; for mono: width / cos)
-  const horizRun =
-    geometry.roofType === "saddle" ? geometry.width / 2 : geometry.width;
+  // Rafter span along the slope (duopitch: half-width / cos; monoplane: width / cos)
+  const horizRun = isDuopitch(geometry.roofType)
+    ? geometry.width / 2
+    : geometry.width;
   const rafterSpan = horizRun / cosP; // m along slope
 
   // =====================================================================
