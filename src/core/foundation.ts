@@ -45,6 +45,8 @@ export interface FoundationInput {
   soil: SoilType;
   /** Chosen footing depth (thickness of the concrete block), m. Defaults to frost depth. */
   footingDepth?: number;
+  /** Braced bays per long wall, counted from one end. Defaults to all of them. */
+  bracedBaysLong?: number;
 }
 
 export interface FoundationResult {
@@ -102,11 +104,17 @@ const GAMMA_G = 1.2;
 const GAMMA_G_STB = 0.9; // weight that holds the building down
 
 /**
- * Design uplift at a corner post when the braced walls carry the horizontal
- * wind to the ground: the wall wants to tip about its leeward corner. The top
- * half of the wall plus the roof loads the two parallel walls at eave level.
+ * Design uplift where a braced stretch of wall ends, when the braced walls carry
+ * the horizontal wind to the ground: that stretch wants to tip about its leeward
+ * end. The top half of the wall plus the roof loads the two parallel walls at
+ * eave level. The app braces the whole gable, but only the first bays of a long
+ * wall — so there the stretch can end at an intermediate post.
  */
-function overturningUplift(input: CalcInput, qp: number): number {
+function overturningUplift(
+  input: CalcInput,
+  qp: number,
+  bracedLengthLong: number,
+): { gable: number; long: number } {
   const { geometry: g } = input;
   const run = isDuopitch(g.roofType) ? g.width / 2 : g.width;
   const rise = run * Math.tan(deg2rad(g.roofPitch));
@@ -115,10 +123,10 @@ function overturningUplift(input: CalcInput, qp: number): number {
   // Wind on a long side is carried by the gables, wind on a gable by the long walls.
   const onLongSide = q * g.length * (h / 2 + rise);
   const onGable = q * g.width * (h / 2 + rise / 2);
-  return Math.max(
-    ((onLongSide / 2) * h) / g.width,
-    ((onGable / 2) * h) / g.length,
-  );
+  return {
+    gable: ((onLongSide / 2) * h) / g.width,
+    long: ((onGable / 2) * h) / bracedLengthLong,
+  };
 }
 
 /**
@@ -195,12 +203,24 @@ export function dimensionFoundation(
 
   const postCount = Math.max(2, Math.round(geometry.length / geometry.postSpacing) + 1);
   const sp = geometry.postSpacing;
-  const mid = checkPost(2 * (postCount - 2), sp, sp, 0);
+  const bayCount = postCount - 1;
+  const bracedBays = Math.min(Math.max(1, fnd.bracedBaysLong ?? bayCount), bayCount);
+  const tipping = overturningUplift(
+    input,
+    loads.peakVelocityPressure,
+    (bracedBays / bayCount) * geometry.length,
+  );
+  const mid = checkPost(
+    2 * (postCount - 2),
+    sp,
+    sp,
+    bracedBays < bayCount ? tipping.long : 0,
+  );
   const cornerPost = checkPost(
     4,
     sp / 2,
     sp / 2 + geometry.width / 4,
-    overturningUplift(input, loads.peakVelocityPressure),
+    Math.max(tipping.gable, tipping.long),
   );
   const intermediate = mid.check;
   const corner = cornerPost.check;
@@ -220,7 +240,10 @@ export function dimensionFoundation(
     `Lodret last pr. mellemstolpe: ${intermediate.reaction.toFixed(1)} kN (karakteristisk) / ${mid.Nd.toFixed(1)} kN (dimensionerende).`,
   );
   notes.push(
-    `Vindens løft: hjørnestolperne trækkes op både af suget på taget og af, at skuret vil vælte. Fundamentets vægt skal holde imod (γ = 0,9 på egenvægt, 1,5 på vind).`,
+    `Vindens løft: stolperne trækkes op af suget på taget og, hvor en afstivet strækning slutter, også af at skuret vil vælte. Fundamentets vægt skal holde imod (γ = 0,9 på egenvægt, 1,5 på vind).`,
+  );
+  notes.push(
+    "Gavlene er regnet afstivet i hele bredden. En dør eller port i gavlen giver smallere afstivede felter og større løft, end der står her.",
   );
   notes.push(
     `Stolpesko, bolte og samlingen mellem rem og stolpe skal kunne trækkes op med ${corner.anchorForce.toFixed(1)} kN i hjørnerne${intermediate.count > 0 ? ` og ${intermediate.anchorForce.toFixed(1)} kN ved mellemstolperne` : ""} (dimensionerende).`,

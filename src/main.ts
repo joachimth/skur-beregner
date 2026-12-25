@@ -585,7 +585,10 @@ function renderResults() {
   const L = result.loads;
   // Foundation + bracing reuse the same load model as the members.
   const loadsForExtras = computeLoads(state);
-  const fnd = dimensionFoundation(state, loadsForExtras, { soil: extra.soil });
+  const fnd = dimensionFoundation(state, loadsForExtras, {
+    soil: extra.soil,
+    bracedBaysLong: extra.bracedBaysLong,
+  });
   const brc = dimensionBracing(state, loadsForExtras, {
     braceType: extra.braceType,
     bracedBaysLong: extra.bracedBaysLong,
@@ -692,7 +695,10 @@ function renderStage(result: import("./core/types").CalcResult) {
     csvBtn?.addEventListener("click", () => downloadCsv(bomToCsv(bom)));
   } else {
     const loadsForDraw = computeLoads(state);
-    const fnd = dimensionFoundation(state, loadsForDraw, { soil: extra.soil });
+    const fnd = dimensionFoundation(state, loadsForDraw, {
+      soil: extra.soil,
+      bracedBaysLong: extra.bracedBaysLong,
+    });
     const brc = dimensionBracing(state, loadsForDraw, {
       braceType: extra.braceType,
       bracedBaysLong: extra.bracedBaysLong,
@@ -748,7 +754,10 @@ function buildPrintDoc(
 ): string {
   const g = state.geometry;
   const loads = computeLoads(state);
-  const fnd = dimensionFoundation(state, loads, { soil: extra.soil });
+  const fnd = dimensionFoundation(state, loads, {
+    soil: extra.soil,
+    bracedBaysLong: extra.bracedBaysLong,
+  });
   const brc = dimensionBracing(state, loads, {
     braceType: extra.braceType,
     bracedBaysLong: extra.bracedBaysLong,

@@ -123,6 +123,19 @@ describe("foundation — wind uplift", () => {
     expect(corner.uplift).toBeCloseTo(5.73, 1);
   });
 
+  it("adds overturning to intermediate posts when only some bays are braced", () => {
+    const input = makeInput({ width: 4, length: 6, wallHeight: 2.4 });
+    const loads = computeLoads(input);
+    const at = (bracedBaysLong?: number) =>
+      dimensionFoundation(input, loads, { soil: "firm_sand", bracedBaysLong });
+    // 2 of 3 bays (4 m): 1.5×1.3×0.599×4×(1.2+0.364)/2 × 2.4/4 = 2.19 kN extra
+    expect(at(2).intermediate.uplift - at(3).intermediate.uplift).toBeCloseTo(2.19, 1);
+    expect(at(2).intermediate.side).toBe(0.5);
+    // one braced bay concentrates the pull
+    expect(at(1).intermediate.uplift).toBeGreaterThan(at(2).intermediate.uplift);
+    expect(at().intermediate.uplift).toBe(at(3).intermediate.uplift);
+  });
+
   it("picks footings heavy enough to hold the uplift with 0.9 on the weight", () => {
     for (const c of Object.values({ ...design(), notes: null })) {
       if (!c || typeof c !== "object" || !("side" in c)) continue;
