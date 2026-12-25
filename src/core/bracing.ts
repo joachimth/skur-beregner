@@ -12,7 +12,7 @@
 // and, if timber, in compression with buckling.
 // ============================================================================
 
-import { STRENGTH_CLASSES } from "./timber";
+import { STRENGTH_CLASSES, bucklingFactor } from "./timber";
 import type { CalcInput, LoadResult } from "./types";
 import { isDuopitch } from "./types";
 
@@ -87,13 +87,7 @@ function sizeTimberBrace(
   for (const [b, h] of BRACE_SECTIONS) {
     const A = b * h; // mm²
     // Euler buckling about weak axis, pinned-pinned.
-    const i = b / Math.sqrt(12); // radius of gyration (weak) mm
-    const lambda = (length_m * 1000) / i;
-    const lambda_rel = (lambda / Math.PI) * Math.sqrt(p.fc0k / p.E0_05);
-    // EN 1995-1-1 buckling reduction kc
-    const beta_c = 0.2; // solid timber
-    const k = 0.5 * (1 + beta_c * (lambda_rel - 0.3) + lambda_rel * lambda_rel);
-    const kc = 1 / (k + Math.sqrt(k * k - lambda_rel * lambda_rel));
+    const kc = bucklingFactor(length_m * 1000, b, p);
     const cap = (kc * fc0d * A) / 1000; // kN
     if (cap >= force_kN) return { b, h, ok: true };
   }

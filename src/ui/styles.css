@@ -564,6 +564,11 @@ footer a {
   color: var(--oak-dark);
   margin: 0 0 12px;
 }
+.subresult h4 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 14px 0 8px;
+}
 .subgrid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));

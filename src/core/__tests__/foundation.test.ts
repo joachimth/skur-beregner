@@ -29,17 +29,18 @@ describe("foundation — post reaction", () => {
     const input = makeInput();
     const loads = computeLoads(input);
     const fnd = dimensionFoundation(input, loads, { soil: "firm_sand" });
-    // Hand check: dead 0.15/cos20 ×1.5 + snow 0.80×1.5 + wall 0.3×2×2.2
-    //           = 0.239 + 1.20 + 1.32 = 2.76 kN
-    expect(fnd.postReactionChar).toBeCloseTo(2.76, 1);
+    // Each long wall carries half the roof: 2.0 m × 3.0/2 m = 3.0 m² per post.
+    // Hand check: dead 0.15/cos20 ×3.0 + snow 0.80×3.0 + wall 0.3×2×2.2
+    //           = 0.479 + 2.40 + 1.32 = 4.20 kN
+    expect(fnd.postReactionChar).toBeCloseTo(4.2, 1);
   });
 
   it("design reaction applies γG=1.2 and γQ=1.5 to the right parts", () => {
     const input = makeInput();
     const loads = computeLoads(input);
     const fnd = dimensionFoundation(input, loads, { soil: "firm_sand" });
-    // 1.2×(0.239+1.32) + 1.5×1.20 = 1.871 + 1.80 = 3.67 kN
-    expect(fnd.postReactionDesign).toBeCloseTo(3.67, 1);
+    // 1.2×(0.479+1.32) + 1.5×2.40 = 2.159 + 3.60 = 5.76 kN
+    expect(fnd.postReactionDesign).toBeCloseTo(5.76, 1);
   });
 
   it("larger post spacing increases the reaction (more tributary area)", () => {
@@ -102,5 +103,53 @@ describe("foundation — quantities", () => {
     expect(fnd.count).toBeGreaterThanOrEqual(4);
     expect(fnd.count % 2).toBe(0);
     expect(fnd.concreteVolume).toBeCloseTo(fnd.footingSide * fnd.footingSide * fnd.footingDepth, 5);
+  });
+});
+
+describe("foundation — wind uplift", () => {
+  const design = (geo: Partial<CalcInput["geometry"]> = {}, wind = 24) => {
+    const input = makeInput({ width: 4, length: 6, wallHeight: 2.4, ...geo });
+    input.site.basicWindVelocity = wind;
+    return dimensionFoundation(input, computeLoads(input), { soil: "firm_sand" });
+  };
+
+  it("matches a hand calculation for the default 4 × 6 m shed", () => {
+    const { intermediate, corner } = design();
+    // Intermediate: 1.5×0.561×(2×2) = 3.37 kN up; held by 0.9×(0.160×4 + 0.2×2×2.4) = 1.44
+    expect(intermediate.uplift).toBeCloseTo(3.37, 1);
+    expect(intermediate.anchorForce).toBeCloseTo(1.93, 1);
+    // Corner: 1.5×0.561×2 = 1.68, plus overturning of the gable wall:
+    // 1.5×1.3×0.599×6×(1.2+0.728)/2 × 2.4/4 = 4.05
+    expect(corner.uplift).toBeCloseTo(5.73, 1);
+  });
+
+  it("picks footings heavy enough to hold the uplift with 0.9 on the weight", () => {
+    for (const c of Object.values({ ...design(), notes: null })) {
+      if (!c || typeof c !== "object" || !("side" in c)) continue;
+      expect(0.9 * c.side ** 2 * 0.9 * 24).toBeGreaterThanOrEqual(c.anchorForce);
+      expect(c.ok).toBe(true);
+    }
+  });
+
+  it("corner footings grow with the wind", () => {
+    expect(design({}, 32).corner.side).toBeGreaterThan(design({}, 20).corner.side);
+  });
+
+  it("fails with a warning when no standard footing is heavy enough", () => {
+    const fnd = design({ width: 1.5, length: 20, wallHeight: 4 }, 32);
+    expect(fnd.corner.upliftUtil).toBeGreaterThan(1);
+    expect(fnd.ok).toBe(false);
+    expect(fnd.notes.some((n) => n.includes("for let"))).toBe(true);
+  });
+
+  it("totals count and concrete over both footing sizes", () => {
+    const fnd = design();
+    expect(fnd.intermediate.count + fnd.corner.count).toBe(fnd.count);
+    expect(fnd.totalConcrete).toBeCloseTo(
+      0.9 * (4 * fnd.corner.side ** 2 + 4 * fnd.intermediate.side ** 2),
+      5,
+    );
+    // posts only at the corners → no intermediate footings
+    expect(design({ length: 2 }).intermediate.count).toBe(0);
   });
 });

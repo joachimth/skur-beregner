@@ -222,6 +222,10 @@ export function createThreeView(
         const apex = shift({ x: cx, y: f.ridgeHeight, z: az });
         group.add(beam(shift({ x: 0, y: g.wallHeight, z }), apex, 0.06));
         group.add(beam(shift({ x: g.width, y: g.wallHeight, z }), apex, 0.06));
+        // tie beam (bindbjælke) between the rafter feet
+        group.add(
+          beam(shift({ x: 0, y: g.wallHeight, z }), shift({ x: g.width, y: g.wallHeight, z }), 0.05),
+        );
       } else {
         group.add(
           beam(

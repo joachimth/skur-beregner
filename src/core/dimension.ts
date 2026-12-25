@@ -6,6 +6,7 @@
 
 import { checkBeam, type BeamLoads } from "./beam";
 import { computeLoads } from "./loads";
+import { dimensionRafterThrust } from "./rafterthrust";
 import {
   BATTEN_SECTIONS,
   STD_HEIGHTS,
@@ -133,14 +134,16 @@ export function dimensionShed(input: CalcInput): CalcResult {
 
   // =====================================================================
   // 3) WALL PLATE / REM (rem) — spans between posts (span = postSpacing),
-  //    carries the eave reaction from rafters = half of roof vertical load
-  //    over a tributary length of postSpacing.
+  //    carries the eave reaction from rafters over a length of postSpacing.
+  //    The two long walls carry the whole roof between them, so each takes
+  //    half the shed width — for ridged roofs too, since the ridge is only
+  //    held up by the rafters leaning on each other (no ridge beam).
   // =====================================================================
   const roofPlanLoad_g = loads.deadRoof / cosP; // dead per m² of plan
   const roofPlanLoad_q = loads.snow; // snow already per m² plan
-  // eave reaction per metre of wall = (plan load)×(horizRun)/2  [kN/m of wall]
-  const eaveLine_g = ((roofPlanLoad_g * horizRun) / 2);
-  const eaveLine_q = ((roofPlanLoad_q * horizRun) / 2);
+  // eave reaction per metre of wall = (plan load)×(width)/2  [kN/m of wall]
+  const eaveLine_g = (roofPlanLoad_g * geometry.width) / 2;
+  const eaveLine_q = (roofPlanLoad_q * geometry.width) / 2;
   const wallPlate = autoSize(
     (b, h) => {
       const selfW = selfWeightPerMetre(b, h, props.rho_mean);
@@ -178,6 +181,11 @@ export function dimensionShed(input: CalcInput): CalcResult {
     sections,
   );
 
+  // =====================================================================
+  // 5) TIE BEAM (bindbjælke) — holds the rafter feet together on ridged roofs.
+  // =====================================================================
+  const thrust = dimensionRafterThrust(input, loads, rafter);
+
   // ---- Notes / assumptions surfaced to the user ----
   notes.push(
     `Beregnet efter Eurocode 5 (EN 1995-1-1) med dansk nationalt anneks. Materiale: ${material.strengthClass}, anvendelsesklasse ${sc}.`,
@@ -196,7 +204,7 @@ export function dimensionShed(input: CalcInput): CalcResult {
   );
 
   const allOk =
-    rafter.ok && batten.ok && post.ok && wallPlate.ok;
+    rafter.ok && batten.ok && post.ok && wallPlate.ok && (thrust?.ok ?? true);
   if (!allOk) {
     notes.push(
       "⚠️ Mindst ét element kunne ikke eftervises med standardtværsnit — overvej mindre spænd/afstand eller kraftigere dimension.",
@@ -206,6 +214,7 @@ export function dimensionShed(input: CalcInput): CalcResult {
   return {
     loads,
     members: { rafter, batten, post, wallPlate },
+    thrust,
     notes,
     allOk,
   };

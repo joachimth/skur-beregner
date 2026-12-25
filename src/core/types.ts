@@ -116,6 +116,26 @@ export interface MemberResult {
   ok: boolean;
 }
 
+/** Tie beam (bindbjælke) that holds the rafter feet together on ridged roofs. */
+export interface ThrustResult {
+  /** Chosen tie section b × h [mm]. */
+  width: number;
+  height: number;
+  /** Tie length = shed width [m]. */
+  length: number;
+  /** Outward thrust per rafter pair, characteristic / design [kN]. */
+  thrustChar: number;
+  thrustDesign: number;
+  /** Compression in the tie when wind lifts the roof, design [kN]. */
+  compressionDesign: number;
+  /** Highest utilisation of the tie (0..1 when it passes). */
+  utilisation: number;
+  /** 3.1×90 mm nails needed in each rafter/tie joint. */
+  nailsPerJoint: number;
+  ok: boolean;
+  notes: string[];
+}
+
 /** Full calculation output. */
 export interface CalcResult {
   loads: LoadResult;
@@ -125,8 +145,10 @@ export interface CalcResult {
     post: MemberResult; // stolpe
     wallPlate: MemberResult; // rem
   };
+  /** Rafter thrust and tie beam — null for roofs without a ridge. */
+  thrust: ThrustResult | null;
   /** Human-readable notes and DK-NA assumptions applied. */
   notes: string[];
-  /** True if every member passes. */
+  /** True if every member (and the tie beam, if any) passes. */
   allOk: boolean;
 }

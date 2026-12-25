@@ -13,10 +13,12 @@ Web-baseret **statisk fordimensionering af skure** efter **Eurocode 5 (EN 1995-1
   - **Vind** efter EN 1991-1-4 + DK NA (spidshastighedstryk qp via terrænkategori og referencehøjde, vb,0 24 m/s som standard).
   - **Egenlast** af valgt tagbeklædning + tømmerets egenvægt.
 - **Dimensionering** af hvert bærende element med automatisk valg af letteste standardtværsnit der eftervises:
-  - **Spær**, **taglægte**, **stolpe**, **rem**.
+  - **Spær**, **taglægte**, **stolpe**, **rem** og **bindbjælke**.
   - Eftervisning af **bøjning**, **forskydning** (med kcr) og **nedbøjning** (inkl. krybning, kdef) efter EN 1995-1-1.
   - Partialkoefficienter γG = 1,2 / γQ = 1,5, γM = 1,3, kmod efter anvendelsesklasse og lastvarighed.
 - **Punktfundamenter:** lodret last pr. stolpe → nødvendig kvadratisk fundamentsstørrelse mod jordens bæreevne (jordtype vælges), med dansk frostfri dybde (min. 0,9 m). Giver størrelse, dybde, jordtryk, betonmængde og antal.
+- **Løft fra vind:** hjørne- og mellemfundamenter regnes hver for sig mod suget på taget og mod væltning (γ = 0,9 på egenvægt, 1,5 på vind). Giver også den kraft, stolpesko og bolte skal kunne trækkes op med.
+- **Spærtryk:** på sadel- og valmtag skubber spærene remmene udad. Bindbjælker (én pr. spærfag) dimensioneres for trækket, for tryk når vinden løfter, og med antal søm i samlingen.
 - **Vindafstivning:** vandret vindlast på gavl og langside (netto cp) → dimensionering af enten **trædiagonaler** (tryk med søjlevirkning, EN 1995) eller **vindkryds i stål** (trækstænger). Advarer og vejleder hvis ét felt ikke er nok.
 - **Stykliste til indkøb:** antal og længder af hvert element rundet op til standard lagerlængder, tagareal + undertag, spildtillæg (10 % tømmer / 15 % tag) og samlet tømmervolumen.
 - **Tegninger** (målsatte SVG): tværsnit, gavl, langside, tagplan og fundament+afstivning — alle med i print/PDF via `window.print()`.
@@ -32,7 +34,7 @@ Resultatet er en **kvalificeret fordimensionering** til overslag og materialeind
 | | |
 |---|---|
 | Stack | Vite + TypeScript, Three.js |
-| Tests | Vitest (76 tests — laster, bjælker, dimensionering, geometri, fundamenter, afstivning, stykliste, tegninger) |
+| Tests | Vitest (88 tests — laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger) |
 | Deploy | GitHub Actions → GitHub Pages (workflow-build, kun fra `main`) |
 
 ### Udvikling
@@ -53,14 +55,15 @@ Al ingeniørlogik ligger i `src/core/` og er ren, testbar TypeScript uden UI-afh
 - `timber.ts` — materialeegenskaber (EN 338, C18/C24/C30), kmod, kdef, kh
 - `beam.ts` — bjælke-eftervisning (bøjning, forskydning m. kcr, nedbøjning m. krybning)
 - `dimension.ts` — auto-dimensionering af spær, lægter, stolper, rem
-- `foundation.ts` — punktfundamenter (jordtryk, frostdybde, betonvolumen)
+- `foundation.ts` — punktfundamenter (jordtryk, løft fra vind, frostdybde, betonvolumen)
+- `rafterthrust.ts` — spærtryk, bindbjælke og sømsamling
 - `bracing.ts` — vindafstivning (trædiagonaler / stål-vindkryds, cp-netto)
 - `billofmaterials.ts` — stykliste med standardlængder, spildtillæg, CSV-eksport
 - `geometry.ts` — geometri (sadel-, pult-, valm- og fladt tag)
 - `drawings.ts` — målsatte SVG-tegninger (tværsnit, gavl, langside, tagplan, fundament)
 - `types.ts` — fælles typer og hjælpefunktioner (RoofType, isDuopitch, isMonoplane)
 
-Testet med Vitest — **76 tests** dækker laster, bjælker, dimensionering, geometri, fundamenter, afstivning, stykliste og tegninger.
+Testet med Vitest — **88 tests** dækker laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste og tegninger.
 
 ## Licens
 
