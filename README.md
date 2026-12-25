@@ -23,18 +23,30 @@ Web-baseret **statisk fordimensionering af skure** efter **Eurocode 5 (EN 1995-1
 - **Stykliste til indkøb:** antal og længder af hvert element rundet op til standard lagerlængder, tagareal + undertag, spildtillæg (10 % tømmer / 15 % tag) og samlet tømmervolumen.
 - **Tegninger** (målsatte SVG): tværsnit, gavl, langside, tagplan og fundament+afstivning — alle med i print/PDF via `window.print()`.
 - **3D-visning:** roterbar trækonstruktion (Three.js) med snapshot til print/PDF. Graceful fallback hvis WebGL mangler.
+- **Simuleringer** af det skur, du har tastet ind (hentes først, når du ruller ned til dem):
+  - **Vind, sne og jord:** Test vindløft, Test snelast, Test jordbund og Vis luftstrøm.
+  - **Skelet:** Fjern bindbjælker og Prøv afstivning.
+  - **Klima:** Følg solen, Test tagrende, Undgå kondens og Vejrscener.
 - **Tagtyper:** sadeltag, pulttag, valmtag og fladt tag.
 
 ## ⚠️ Vigtigt
 
 Resultatet er en **kvalificeret fordimensionering** til overslag og materialeindkøb — **ikke en stemplet statisk beregning**. Få den kontrolleret af en rådgivende ingeniør før udførelse. Beregningerne bruger analytiske pladetilnærmelser og forenklede lastenvelopper egnet til småbygninger.
 
+### Det regner simuleringerne ikke med
+
+- **Bolte, søm og beslag** er kun regnet som fjedre med en typisk stivhed. Om de holder, er ikke eftervist.
+- **Gratspær i valmtag** får samme mål som de andre spær. Test snelast viser, når det er for lidt, men dimensioneringen vælger dem ikke større.
+- **Vis luftstrøm** er regnet på forhånd for standardskuret (4 × 6 m, sadeltag, 20°) og følger ikke dine mål.
+- **Test tagrende** bruger formlerne fra EN 12056-3. Den regnmængde, DS 432 kræver, er ikke med.
+- **Undgå kondens** bruger vejret i 2019 ved 56° N, 10,5° Ø fra [NASA POWER](https://power.larc.nasa.gov/).
+
 ## Teknisk
 
 | | |
 |---|---|
 | Stack | Vite + TypeScript, Three.js |
-| Tests | Vitest (90 tests — laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger) |
+| Tests | Vitest (124 tests — laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger, simuleringer) |
 | Deploy | GitHub Actions → GitHub Pages (workflow-build, kun fra `main`) |
 
 ### Udvikling
@@ -61,9 +73,10 @@ Al ingeniørlogik ligger i `src/core/` og er ren, testbar TypeScript uden UI-afh
 - `billofmaterials.ts` — stykliste med standardlængder, spildtillæg, CSV-eksport
 - `geometry.ts` — geometri (sadel-, pult-, valm- og fladt tag)
 - `drawings.ts` — målsatte SVG-tegninger (tværsnit, gavl, langside, tagplan, fundament)
+- `sim/` — simuleringerne: `frame3d.ts` (3D-rammeløser), `shedframe.ts` og `skeleton.ts` (skelettet), `windlift.ts`, `soil.ts`, `solar.ts`, `gutter.ts`, `condensation.ts` og `airflow.ts`. Visningen ligger i `src/ui/sim/`, færdige data i `src/data/`
 - `types.ts` — fælles typer og hjælpefunktioner (RoofType, isDuopitch, isMonoplane)
 
-Testet med Vitest — **90 tests** dækker laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste og tegninger.
+Testet med Vitest — **124 tests** dækker laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger og simuleringer.
 
 ## Licens
 

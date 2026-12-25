@@ -110,6 +110,36 @@ describe("bracing — brace sizing", () => {
   });
 });
 
+describe("bracing — bay width", () => {
+  const brace = (length: number, postSpacing: number, bays: number) => {
+    const input = makeInput({ length, postSpacing, width: 4, wallHeight: 2.4 });
+    return dimensionBracing(input, computeLoads(input), {
+      braceType: "timber_diagonal",
+      bracedBaysLong: bays,
+      bracedBaysGable: 2,
+    });
+  };
+
+  it("spans one post spacing in a long wall, however few bays are braced", () => {
+    // 6 m wall, posts every 2 m, two braced bays: 2 m wide, not 6/2 = 3 m.
+    const { long } = brace(6, 2, 2);
+    expect(long.bayWidth).toBeCloseTo(2, 6);
+    expect(long.diagonalAngle).toBeCloseTo((Math.atan(2.4 / 2) * 180) / Math.PI, 6);
+    expect(brace(6, 2, 1).long.bayWidth).toBeCloseTo(2, 6);
+  });
+
+  it("does not count more bays than there are between the posts", () => {
+    const six = brace(4, 2, 6);
+    expect(six.long.bays).toBe(2);
+    expect(six.long.diagonalForce).toBeCloseTo(brace(4, 2, 2).long.diagonalForce, 6);
+    expect(six.notes.join()).toMatch(/kun 2 fag/);
+  });
+
+  it("lets the braced bays of a gable share its width", () => {
+    expect(brace(6, 2, 2).gable.bayWidth).toBeCloseTo(2, 6);
+  });
+});
+
 describe("bracing — sensitivity", () => {
   it("higher wind (rougher/taller) gives larger forces", () => {
     const low = makeInput();

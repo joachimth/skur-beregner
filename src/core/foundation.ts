@@ -38,7 +38,7 @@ export const SOIL_LABEL: Record<SoilType, string> = {
 
 // Danish minimum frost depth for foundations under heated/unheated buildings.
 export const MIN_FROST_DEPTH = 0.9; // m below terrain (DK practice)
-const CONCRETE_DENSITY = 24; // kN/m³ (reinforced-ish plain concrete)
+export const CONCRETE_DENSITY = 24; // kN/m³ (reinforced-ish plain concrete)
 const STD_FOOTING_SIZES = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.2]; // m square
 
 export interface FoundationInput {
@@ -96,12 +96,12 @@ export interface FootingCheck {
 
 /** Self-weight of a light timber wall [kN/m²]: high for bearing, low for uplift. */
 const WALL_SELF_MAX = 0.3;
-const WALL_SELF_MIN = 0.2;
+export const WALL_SELF_MIN = 0.2;
 /** Net wall coefficient, windward + leeward (same as in bracing.ts). */
 const CP_NET_WALL = 1.3;
 const GAMMA_Q = 1.5;
 const GAMMA_G = 1.2;
-const GAMMA_G_STB = 0.9; // weight that holds the building down
+export const GAMMA_G_STB = 0.9; // weight that holds the building down
 
 /**
  * Design uplift where a braced stretch of wall ends, when the braced walls carry
@@ -110,7 +110,7 @@ const GAMMA_G_STB = 0.9; // weight that holds the building down
  * eave level. The app braces the whole gable, but only the first bays of a long
  * wall — so there the stretch can end at an intermediate post.
  */
-function overturningUplift(
+export function overturningUplift(
   input: CalcInput,
   qp: number,
   bracedLengthLong: number,

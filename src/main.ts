@@ -15,6 +15,8 @@ import {
 import { dimensionBracing, type BraceType } from "./core/bracing";
 import { buildBillOfMaterials, bomToCsv } from "./core/billofmaterials";
 import { createThreeView, type ThreeHandle } from "./ui/three-view";
+import type { SimPanel } from "./ui/sim/panel";
+import type { SimContext } from "./ui/sim/types";
 import type {
   CalcInput,
   RoofType,
@@ -66,6 +68,7 @@ let activeTab:
   | "3d"
   | "bom" = "cross";
 let three: ThreeHandle | null = null;
+let simPanel: SimPanel | null = null;
 
 const app = document.getElementById("app")!;
 
@@ -138,6 +141,10 @@ function renderShell() {
 
   app.appendChild(grid);
 
+  const sims = el("section", { class: "panel", id: "sim-panel" });
+  sims.innerHTML = `<h2>Simulér dit skur</h2>`;
+  app.appendChild(sims);
+
   const foot = el(
     "footer",
     {},
@@ -148,6 +155,47 @@ function renderShell() {
 
   wireForm();
   renderResults();
+  loadSimsWhenSeen(sims);
+}
+
+/** What the simulations need to know about the shed on the form. */
+function simContext(): SimContext {
+  const result = dimensionShed(state);
+  const loads = computeLoads(state);
+  return {
+    // A copy: the form changes `state` in place.
+    input: structuredClone(state),
+    result,
+    loads,
+    foundation: dimensionFoundation(state, loads, {
+      soil: extra.soil,
+      bracedBaysLong: extra.bracedBaysLong,
+    }),
+    bracing: dimensionBracing(state, loads, extra),
+    ...extra,
+  };
+}
+
+/** Fetch the simulations first when the reader gets near them. */
+function loadSimsWhenSeen(host: HTMLElement): void {
+  const seen = new IntersectionObserver(
+    async (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      const wait = el("p", { class: "sim-caption" }, "Henter simuleringerne …");
+      host.appendChild(wait);
+      try {
+        const { createSimPanel } = await import("./ui/sim/panel");
+        wait.remove();
+        simPanel = createSimPanel(host, simContext());
+      } catch {
+        wait.textContent =
+          "Simuleringerne kunne ikke hentes. Tjek forbindelsen, og genindlæs siden.";
+      }
+    },
+    { rootMargin: "300px" },
+  );
+  seen.observe(host);
 }
 
 /**
@@ -594,6 +642,7 @@ function renderResults() {
     bracedBaysLong: extra.bracedBaysLong,
     bracedBaysGable: extra.bracedBaysGable,
   });
+  simPanel?.update(simContext());
   const allOk = result.allOk && fnd.ok && brc.ok;
   const minPitch = MIN_PITCH[state.material.roofing];
   const pitchWarn =
