@@ -30,7 +30,7 @@ export interface BracingInput {
 
 export interface FaceBracing {
   face: "long" | "gable";
-  /** Total characteristic horizontal wind force on the face [kN]. */
+  /** Characteristic wind force these walls carry, from the face square to them [kN]. */
   windForce: number;
   /** Design (ULS) horizontal shear the bracing must carry [kN]. */
   shearDesign: number;
@@ -99,14 +99,15 @@ function braceFace(
   face: "long" | "gable",
   faceWidth: number,
   height: number,
+  /** Area of the face the wind hits, square to this wall [m²]. */
+  windArea: number,
   bays: number,
   qp: number,
   input: CalcInput,
   braceType: BraceType,
 ): FaceBracing {
-  // Total wind force on the face (characteristic): net pressure × area.
-  const area = faceWidth * height; // m²
-  const windForce = CP_NET_WALL * qp * area; // kN characteristic
+  // Total wind force this wall direction carries (characteristic).
+  const windForce = CP_NET_WALL * qp * windArea; // kN
   // Design shear the bracing carries: half the force goes to the top/roof
   // diaphragm and is returned to ground through the wall bracing.
   const shearDesign = GAMMA_Q_WIND * windForce; // kN (conservative: full to bracing)
@@ -162,13 +163,14 @@ export function dimensionBracing(
     geometry.roofType === "hip" ? 0.25 : geometry.roofType === "flat" ? 0.0 : 0.5;
   const gableHeight = geometry.wallHeight + rise * gableRiseFactor;
 
-  // Long wall face: length × eave height. Wind on gable pushes along length →
-  // resisted by bracing in the LONG walls. Gable face: width × gableHeight,
-  // wind on long side → resisted by bracing in the GABLE walls.
+  // Wind on a gable pushes along the length and is carried by the LONG walls;
+  // wind on a long side pushes across and is carried by the GABLE walls. So
+  // each wall is braced for the wind area of the face square to it.
   const long = braceFace(
     "long",
     geometry.length,
     geometry.wallHeight,
+    geometry.width * gableHeight,
     brc.bracedBaysLong,
     qp,
     input,
@@ -177,7 +179,8 @@ export function dimensionBracing(
   const gable = braceFace(
     "gable",
     geometry.width,
-    gableHeight,
+    geometry.wallHeight,
+    geometry.length * geometry.wallHeight,
     brc.bracedBaysGable,
     qp,
     input,

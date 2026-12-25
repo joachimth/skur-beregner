@@ -34,7 +34,7 @@ Resultatet er en **kvalificeret fordimensionering** til overslag og materialeind
 | | |
 |---|---|
 | Stack | Vite + TypeScript, Three.js |
-| Tests | Vitest (88 tests — laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger) |
+| Tests | Vitest (89 tests — laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger) |
 | Deploy | GitHub Actions → GitHub Pages (workflow-build, kun fra `main`) |
 
 ### Udvikling
@@ -63,7 +63,7 @@ Al ingeniørlogik ligger i `src/core/` og er ren, testbar TypeScript uden UI-afh
 - `drawings.ts` — målsatte SVG-tegninger (tværsnit, gavl, langside, tagplan, fundament)
 - `types.ts` — fælles typer og hjælpefunktioner (RoofType, isDuopitch, isMonoplane)
 
-Testet med Vitest — **88 tests** dækker laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste og tegninger.
+Testet med Vitest — **89 tests** dækker laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste og tegninger.
 
 ## Licens
 

@@ -21,7 +21,7 @@ function makeInput(overrides: Partial<CalcInput["geometry"]> = {}): CalcInput {
 }
 
 describe("bracing — wind force", () => {
-  it("computes horizontal wind force = cp_net × qp × face area", () => {
+  it("computes horizontal wind force = cp_net × qp × the face square to the wall", () => {
     const input = makeInput();
     const loads = computeLoads(input);
     const brc = dimensionBracing(input, loads, {
@@ -29,9 +29,25 @@ describe("bracing — wind force", () => {
       bracedBaysLong: 1,
       bracedBaysGable: 1,
     });
-    // cp_net 1.3 × qp × (length 4 × height 2.2). qp ≈ 0.573 → 6.55 kN
     const qp = loads.peakVelocityPressure;
-    expect(brc.long.windForce).toBeCloseTo(1.3 * qp * 4.0 * 2.2, 2);
+    // Long walls carry the wind on the gable: width 3 × (2.2 + half the rise 0.546)
+    const gableArea = 3.0 * (2.2 + 0.5 * 1.5 * Math.tan((20 * Math.PI) / 180));
+    expect(brc.long.windForce).toBeCloseTo(1.3 * qp * gableArea, 2); // ≈ 5.53 kN
+    // Gable walls carry the wind on the long side: length 4 × height 2.2
+    expect(brc.gable.windForce).toBeCloseTo(1.3 * qp * 4.0 * 2.2, 2); // ≈ 6.55 kN
+  });
+
+  it("a longer shed loads the gable walls more, not the long walls", () => {
+    const forces = (length: number) => {
+      const input = makeInput({ length });
+      return dimensionBracing(input, computeLoads(input), {
+        braceType: "steel_cross",
+        bracedBaysLong: 1,
+        bracedBaysGable: 1,
+      });
+    };
+    expect(forces(8).gable.windForce).toBeCloseTo(2 * forces(4).gable.windForce, 5);
+    expect(forces(8).long.windForce).toBeCloseTo(forces(4).long.windForce, 5);
   });
 
   it("applies γQ=1.5 to get the design shear", () => {
