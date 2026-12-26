@@ -106,14 +106,41 @@ export interface MemberResult {
   shearUtil: number;
   /** Deflection utilisation against the applicable limit (0..1). */
   deflectionUtil: number;
+  /**
+   * Bending and force along the member together (0..1), EN 1995-1-1 §6.2.3-6.2.4
+   * and §6.3.2. Only for members that carry both: posts and hip rafters.
+   */
+  combinedUtil?: number;
+  /** Largest compression along the member [kN], design. */
+  NEd?: number;
   /** Governing check name. */
-  governing: "bending" | "shear" | "deflection";
+  governing: "bending" | "shear" | "deflection" | "combined";
   /** Design moment MEd [kNm]. */
   MEd: number;
   /** Line load on the member wEd [kN/m] (design, ULS). */
   wEd: number;
   /** Whether the chosen section passes all checks. */
   ok: boolean;
+}
+
+/** Tie beam (bindbjælke) that holds the rafter feet together on ridged roofs. */
+export interface ThrustResult {
+  /** Chosen tie section b × h [mm]. */
+  width: number;
+  height: number;
+  /** Tie length = shed width [m]. */
+  length: number;
+  /** Outward thrust per rafter pair, characteristic / design [kN]. */
+  thrustChar: number;
+  thrustDesign: number;
+  /** Compression in the tie when wind lifts the roof, design [kN]. */
+  compressionDesign: number;
+  /** Highest utilisation of the tie (0..1 when it passes). */
+  utilisation: number;
+  /** 3.1×90 mm nails needed in each rafter/tie joint. */
+  nailsPerJoint: number;
+  ok: boolean;
+  notes: string[];
 }
 
 /** Full calculation output. */
@@ -124,9 +151,13 @@ export interface CalcResult {
     batten: MemberResult; // lægte / taglægte
     post: MemberResult; // stolpe
     wallPlate: MemberResult; // rem
+    /** Gratspær — only on hip roofs. */
+    hipRafter?: MemberResult;
   };
+  /** Rafter thrust and tie beam — null for roofs without a ridge. */
+  thrust: ThrustResult | null;
   /** Human-readable notes and DK-NA assumptions applied. */
   notes: string[];
-  /** True if every member passes. */
+  /** True if every member (and the tie beam, if any) passes. */
   allOk: boolean;
 }

@@ -7,7 +7,7 @@
 
 import { deriveFrame } from "./geometry";
 import type { CalcInput, CalcResult, MemberResult } from "./types";
-import { isDuopitch } from "./types";
+import { isDuopitch, isMonoplane } from "./types";
 
 /** Standard purchasable timber lengths in Denmark [m]. */
 export const STD_STOCK_LENGTHS = [2.4, 3.0, 3.6, 4.2, 4.8, 5.4, 6.0];
@@ -45,6 +45,8 @@ export interface BomResult {
   notes: string[];
 }
 
+type Section = Pick<MemberResult, "width" | "height">;
+
 function roundToStock(len: number): number {
   for (const s of STD_STOCK_LENGTHS) {
     if (s >= len) return s;
@@ -56,7 +58,7 @@ function roundToStock(len: number): number {
 
 function timberLine(
   name: string,
-  member: MemberResult,
+  member: Section,
   qty: number,
   pieceLength: number,
   note?: string,
@@ -102,10 +104,24 @@ export function buildBillOfMaterials(
     lines.push(
       timberLine(
         "Gratspær",
-        rafter,
+        result.members.hipRafter ?? rafter,
         frame.hipRafterCount,
         frame.hipRafterLength + 0.15,
         "valmtag — 4 grater til hjørnerne",
+      ),
+    );
+  }
+
+  // --- Bindbjælker (tie beams): one per rafter pair, wall to wall. ---
+  if (result.thrust) {
+    const t = result.thrust;
+    lines.push(
+      timberLine(
+        "Bindbjælke",
+        t,
+        frame.rafterCount,
+        t.length,
+        `1 pr. spærfag, ${t.nailsPerJoint} søm 3,1×90 i hver ende`,
       ),
     );
   }
@@ -119,8 +135,17 @@ export function buildBillOfMaterials(
   );
 
   // --- Stolper (posts): postCount per long wall × 2 walls. ---
-  const postQty = 2 * frame.postCount;
-  lines.push(timberLine("Stolpe", post, postQty, g.wallHeight, `${frame.postCount} pr. langvæg`));
+  if (isMonoplane(g.roofType) && frame.ridgeHeight - g.wallHeight > 0.01) {
+    lines.push(
+      timberLine("Stolpe", post, frame.postCount, g.wallHeight, "lav side"),
+      timberLine("Stolpe", post, frame.postCount, frame.ridgeHeight, "høj side"),
+    );
+  } else {
+    const postQty = 2 * frame.postCount;
+    lines.push(
+      timberLine("Stolpe", post, postQty, g.wallHeight, `${frame.postCount} pr. langvæg`),
+    );
+  }
 
   // --- Taglægter (battens): rows up each slope × slopes × length. ---
   const battenSpacing = 0.35; // m, matches dimension.ts
@@ -197,8 +222,10 @@ export function buildBillOfMaterials(
   };
 }
 
-function memberForItem(item: string, result: CalcResult): MemberResult | null {
+function memberForItem(item: string, result: CalcResult): Section | null {
   if (item.startsWith("Spær")) return result.members.rafter;
+  if (item.startsWith("Gratspær")) return result.members.hipRafter ?? result.members.rafter;
+  if (item.startsWith("Bindbjælke")) return result.thrust;
   if (item.startsWith("Rem")) return result.members.wallPlate;
   if (item.startsWith("Stolpe")) return result.members.post;
   if (item.startsWith("Taglægte")) return result.members.batten;

@@ -5,7 +5,11 @@
 // ============================================================================
 
 import { checkBeam, type BeamLoads } from "./beam";
+import { deriveFrame } from "./geometry";
 import { computeLoads } from "./loads";
+import { dimensionHipRafter } from "./hiprafter";
+import { dimensionPost } from "./post";
+import { dimensionRafterThrust } from "./rafterthrust";
 import {
   BATTEN_SECTIONS,
   STD_HEIGHTS,
@@ -85,6 +89,8 @@ export function dimensionShed(input: CalcInput): CalcResult {
     ? geometry.width / 2
     : geometry.width;
   const rafterSpan = horizRun / cosP; // m along slope
+  // The distances they really stand at, not the ones asked for.
+  const { rafterSpacing, postSpacing } = deriveFrame(geometry);
 
   // =====================================================================
   // 1) RAFTER (spær) — carries roof dead + snow over its slope span.
@@ -95,13 +101,13 @@ export function dimensionShed(input: CalcInput): CalcResult {
     (b, h) => {
       const selfW = selfWeightPerMetre(b, h, props.rho_mean); // kN/m
       // dead: roofing (per roof plane) × tributary width  + rafter self-wt
-      const gk = loads.deadRoof * geometry.rafterSpacing + selfW; // kN/m along slope
+      const gk = loads.deadRoof * rafterSpacing + selfW; // kN/m along slope
       // snow given on plan; line load on slope = s_plan × spacing (already on plan),
       // acting vertically — for a slope beam the component along the member's
       // strong axis is s_plan×spacing×cos... but span is along slope, so the
       // vertical UDL over slope length integrates to s_plan×spacing×horizRun.
       // Equivalent UDL along slope = s_plan × spacing × cos(pitch).
-      const qk = loads.snow * geometry.rafterSpacing * cosP; // kN/m along slope
+      const qk = loads.snow * rafterSpacing * cosP; // kN/m along slope
       return { gk, qk, duration: "short", psi2: PSI2_SNOW };
     },
     rafterSpan,
@@ -124,7 +130,7 @@ export function dimensionShed(input: CalcInput): CalcResult {
       const qk = loads.snow * battenSpacing * cosP;
       return { gk, qk, duration: "short", psi2: PSI2_SNOW };
     },
-    geometry.rafterSpacing,
+    rafterSpacing,
     props,
     sc,
     "Taglægte",
@@ -133,14 +139,16 @@ export function dimensionShed(input: CalcInput): CalcResult {
 
   // =====================================================================
   // 3) WALL PLATE / REM (rem) — spans between posts (span = postSpacing),
-  //    carries the eave reaction from rafters = half of roof vertical load
-  //    over a tributary length of postSpacing.
+  //    carries the eave reaction from rafters over a length of postSpacing.
+  //    The two long walls carry the whole roof between them, so each takes
+  //    half the shed width — for ridged roofs too, since the ridge is only
+  //    held up by the rafters leaning on each other (no ridge beam).
   // =====================================================================
   const roofPlanLoad_g = loads.deadRoof / cosP; // dead per m² of plan
   const roofPlanLoad_q = loads.snow; // snow already per m² plan
-  // eave reaction per metre of wall = (plan load)×(horizRun)/2  [kN/m of wall]
-  const eaveLine_g = ((roofPlanLoad_g * horizRun) / 2);
-  const eaveLine_q = ((roofPlanLoad_q * horizRun) / 2);
+  // eave reaction per metre of wall = (plan load)×(width)/2  [kN/m of wall]
+  const eaveLine_g = (roofPlanLoad_g * geometry.width) / 2;
+  const eaveLine_q = (roofPlanLoad_q * geometry.width) / 2;
   const wallPlate = autoSize(
     (b, h) => {
       const selfW = selfWeightPerMetre(b, h, props.rho_mean);
@@ -148,7 +156,7 @@ export function dimensionShed(input: CalcInput): CalcResult {
       const qk = eaveLine_q;
       return { gk, qk, duration: "short", psi2: PSI2_SNOW };
     },
-    geometry.postSpacing,
+    postSpacing,
     props,
     sc,
     "Rem",
@@ -156,27 +164,19 @@ export function dimensionShed(input: CalcInput): CalcResult {
   );
 
   // =====================================================================
-  // 4) POST (stolpe) — dimensioned here for the bending induced by wind on
-  //    the wall over the wall height (cantilever-ish); axial roof load is
-  //    small. We model it as a simply-supported member of length = wallHeight
-  //    under the horizontal wind line load over tributary = postSpacing.
-  //    This gives a safe section for the dominant lateral demand.
+  // 4) POST (stolpe) — wind across the wall together with the load from the roof.
   // =====================================================================
-  // Horizontal wind pressure on wall: use qp × (cpe,wall ~ +0.8 windward).
-  const wallWindPressure = loads.peakVelocityPressure * 0.8; // kN/m²
-  const post = autoSize(
-    (b, h) => {
-      const selfW = selfWeightPerMetre(b, h, props.rho_mean);
-      const qk = wallWindPressure * geometry.postSpacing; // kN/m horizontal
-      const gk = selfW;
-      return { gk, qk, duration: "instant", psi2: 0 };
-    },
-    geometry.wallHeight,
-    props,
-    sc,
-    "Stolpe",
-    sections,
-  );
+  const post = dimensionPost(input, loads, wallPlate, sections);
+
+  // =====================================================================
+  // 5) TIE BEAM (bindbjælke) — holds the rafter feet together on ridged roofs.
+  // =====================================================================
+  const thrust = dimensionRafterThrust(input, loads, rafter);
+
+  // =====================================================================
+  // 6) HIP RAFTER (gratspær) — carries the ends of the shorter rafters.
+  // =====================================================================
+  const hip = dimensionHipRafter(input, loads, rafter, sections);
 
   // ---- Notes / assumptions surfaced to the user ----
   notes.push(
@@ -191,12 +191,29 @@ export function dimensionShed(input: CalcInput): CalcResult {
   notes.push(
     `Egenlast tag (${material.roofing}): ${loads.deadRoof.toFixed(2)} kN/m² tagplan. Partialkoeff.: γG = 1,2 / γQ = 1,5.`,
   );
+  const moved = [
+    ["Spærene", rafterSpacing, geometry.rafterSpacing] as const,
+    ["Stolperne", postSpacing, geometry.postSpacing] as const,
+  ].filter(([, real, asked]) => Math.abs(real - asked) > 0.005);
+  for (const [who, real, asked] of moved)
+    notes.push(
+      `${who} fordeles jævnt på længden og står derfor med ${real.toFixed(2)} m mellem sig, ikke ${asked.toFixed(2)} m. Der er regnet med ${real.toFixed(2)} m.`,
+    );
+  notes.push(
+    "Stolperne er regnet for vind på væggen og last fra taget på samme tid. Det kræver, at beklædning eller løsholter holder dem sidelæns for mindst hver 1,2 m.",
+  );
+  if (hip) notes.push(...hip.notes);
   notes.push(
     "Dette er en kvalificeret fordimensionering til vejledning — ikke en stemplet statisk beregning. Få den kontrolleret af en rådgivende ingeniør før udførelse.",
   );
 
   const allOk =
-    rafter.ok && batten.ok && post.ok && wallPlate.ok;
+    rafter.ok &&
+    batten.ok &&
+    post.ok &&
+    wallPlate.ok &&
+    (hip?.member.ok ?? true) &&
+    (thrust?.ok ?? true);
   if (!allOk) {
     notes.push(
       "⚠️ Mindst ét element kunne ikke eftervises med standardtværsnit — overvej mindre spænd/afstand eller kraftigere dimension.",
@@ -205,7 +222,8 @@ export function dimensionShed(input: CalcInput): CalcResult {
 
   return {
     loads,
-    members: { rafter, batten, post, wallPlate },
+    members: { rafter, batten, post, wallPlate, ...(hip && { hipRafter: hip.member }) },
+    thrust,
     notes,
     allOk,
   };

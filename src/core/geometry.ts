@@ -30,6 +30,13 @@ export interface ShedFrame {
   rafterCount: number;
   /** Number of posts along one long wall. */
   postCount: number;
+  /**
+   * Real distance between neighbouring rafters and posts [m]. Both are spread evenly
+   * over the length, so it differs from the spacing asked for when that doesn't divide
+   * the length into whole bays. Everything that is sized or loaded uses these.
+   */
+  rafterSpacing: number;
+  postSpacing: number;
   /** Cross-section outline (viewed along the ridge), origin bottom-left. */
   crossSection: Pt[];
   /** The two rafter centre-lines in the cross-section. */
@@ -152,6 +159,8 @@ export function deriveFrame(g: ShedGeometry): ShedFrame {
     rafterLength,
     rafterCount,
     postCount,
+    rafterSpacing: g.length / (rafterCount - 1),
+    postSpacing: g.length / (postCount - 1),
     crossSection,
     rafterLines,
     gable,

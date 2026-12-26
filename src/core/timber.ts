@@ -10,6 +10,7 @@ export interface TimberProps {
   fvk: number; // shear strength [MPa]
   fc90k: number; // compression perpendicular to grain [MPa]
   fc0k: number; // compression parallel to grain [MPa]
+  ft0k: number; // tension parallel to grain [MPa]
   E0mean: number; // mean modulus of elasticity parallel [MPa]
   E0_05: number; // 5th-percentile E parallel [MPa]
   rho_k: number; // characteristic density [kg/m³]
@@ -19,15 +20,15 @@ export interface TimberProps {
 // EN 338 (softwood) characteristic values.
 export const STRENGTH_CLASSES: Record<StrengthClass, TimberProps> = {
   C18: {
-    fmk: 18, fvk: 3.4, fc90k: 2.2, fc0k: 18,
+    fmk: 18, fvk: 3.4, fc90k: 2.2, fc0k: 18, ft0k: 10,
     E0mean: 9000, E0_05: 6000, rho_k: 320, rho_mean: 380,
   },
   C24: {
-    fmk: 24, fvk: 4.0, fc90k: 2.5, fc0k: 21,
+    fmk: 24, fvk: 4.0, fc90k: 2.5, fc0k: 21, ft0k: 14.5,
     E0mean: 11000, E0_05: 7400, rho_k: 350, rho_mean: 420,
   },
   C30: {
-    fmk: 30, fvk: 4.0, fc90k: 2.7, fc0k: 23,
+    fmk: 30, fvk: 4.0, fc90k: 2.7, fc0k: 23, ft0k: 19,
     E0mean: 12000, E0_05: 8000, rho_k: 380, rho_mean: 460,
   },
 };
@@ -76,6 +77,23 @@ export function selfWeightPerMetre(
 export function khBending(h_mm: number): number {
   if (h_mm >= 150) return 1.0;
   return Math.min(Math.pow(150 / h_mm, 0.2), 1.3);
+}
+
+/**
+ * Buckling reduction kc (EN 1995-1-1 §6.3.2) for a pinned strut of the given
+ * length, buckling about the axis where the section is `thickness_mm` deep.
+ */
+export function bucklingFactor(
+  length_mm: number,
+  thickness_mm: number,
+  p: TimberProps,
+): number {
+  const lambda = length_mm / (thickness_mm / Math.sqrt(12));
+  const lambdaRel = (lambda / Math.PI) * Math.sqrt(p.fc0k / p.E0_05);
+  if (lambdaRel <= 0.3) return 1;
+  const betaC = 0.2; // solid timber
+  const k = 0.5 * (1 + betaC * (lambdaRel - 0.3) + lambdaRel * lambdaRel);
+  return 1 / (k + Math.sqrt(k * k - lambdaRel * lambdaRel));
 }
 
 /** Standard commercially available timber section heights [mm]. */

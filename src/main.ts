@@ -13,8 +13,11 @@ import {
   type SoilType,
 } from "./core/foundation";
 import { dimensionBracing, type BraceType } from "./core/bracing";
+import { adviceText, adviseShed } from "./core/advice";
 import { buildBillOfMaterials, bomToCsv } from "./core/billofmaterials";
 import { createThreeView, type ThreeHandle } from "./ui/three-view";
+import type { SimPanel } from "./ui/sim/panel";
+import type { SimContext } from "./ui/sim/types";
 import type {
   CalcInput,
   RoofType,
@@ -66,6 +69,7 @@ let activeTab:
   | "3d"
   | "bom" = "cross";
 let three: ThreeHandle | null = null;
+let simPanel: SimPanel | null = null;
 
 const app = document.getElementById("app")!;
 
@@ -138,6 +142,10 @@ function renderShell() {
 
   app.appendChild(grid);
 
+  const sims = el("section", { class: "panel", id: "sim-panel" });
+  sims.innerHTML = `<h2>Simulér dit skur</h2>`;
+  app.appendChild(sims);
+
   const foot = el(
     "footer",
     {},
@@ -148,6 +156,47 @@ function renderShell() {
 
   wireForm();
   renderResults();
+  loadSimsWhenSeen(sims);
+}
+
+/** What the simulations need to know about the shed on the form. */
+function simContext(): SimContext {
+  const result = dimensionShed(state);
+  const loads = computeLoads(state);
+  return {
+    // A copy: the form changes `state` in place.
+    input: structuredClone(state),
+    result,
+    loads,
+    foundation: dimensionFoundation(state, loads, {
+      soil: extra.soil,
+      bracedBaysLong: extra.bracedBaysLong,
+    }),
+    bracing: dimensionBracing(state, loads, extra),
+    ...extra,
+  };
+}
+
+/** Fetch the simulations first when the reader gets near them. */
+function loadSimsWhenSeen(host: HTMLElement): void {
+  const seen = new IntersectionObserver(
+    async (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      seen.disconnect();
+      const wait = el("p", { class: "sim-caption" }, "Henter simuleringerne …");
+      host.appendChild(wait);
+      try {
+        const { createSimPanel } = await import("./ui/sim/panel");
+        wait.remove();
+        simPanel = createSimPanel(host, simContext());
+      } catch {
+        wait.textContent =
+          "Simuleringerne kunne ikke hentes. Tjek forbindelsen, og genindlæs siden.";
+      }
+    },
+    { rootMargin: "300px" },
+  );
+  seen.observe(host);
 }
 
 /**
@@ -395,6 +444,16 @@ function wireForm() {
 // ---------------------------------------------------------------------------
 // Results rendering
 // ---------------------------------------------------------------------------
+/** One line under the verdict on what would make the shed hold, if anything does. */
+function adviceLine(): string {
+  const advice = adviseShed(state, extra);
+  return `<div class="advice">${
+    advice
+      ? adviceText(advice)
+      : "Stejlere tag, mindre bredde og mere afstivning er ikke nok. Prøv et kortere eller lavere skur."
+  }</div>`;
+}
+
 function utilClass(u: number): string {
   if (u > 1.0) return "bad";
   if (u > 0.85) return "warn";
@@ -404,14 +463,16 @@ function utilClass(u: number): string {
 function memberCard(
   m: import("./core/types").MemberResult,
 ): string {
-  const u = Math.max(m.bendingUtil, m.shearUtil, m.deflectionUtil);
+  const u = Math.max(m.bendingUtil, m.shearUtil, m.deflectionUtil, m.combinedUtil ?? 0);
   const pct = Math.min(100, Math.round(u * 100));
   const govLabel =
     m.governing === "bending"
       ? "bøjning"
       : m.governing === "shear"
         ? "forskydning"
-        : "nedbøjning";
+        : m.governing === "combined"
+          ? "bøjning og tryk sammen"
+          : "nedbøjning";
   return `
   <div class="member">
     <div class="mname">${m.name}</div>
@@ -422,19 +483,72 @@ function memberCard(
   </div>`;
 }
 
+function tieCard(t: import("./core/types").ThrustResult): string {
+  const pct = Math.min(100, Math.round(t.utilisation * 100));
+  return `
+  <div class="member">
+    <div class="mname">Bindbjælke</div>
+    <div class="msize">${t.width}×${t.height}<small> mm</small></div>
+    <div class="util">Udnyttelse: ${pct}% ${t.ok ? "" : "⚠️"}</div>
+    <div class="bar"><span class="${utilClass(t.utilisation)}" style="width:${pct}%"></span></div>
+    <div class="gov">holder spærfødderne sammen</div>
+  </div>`;
+}
+
+function memberCards(result: import("./core/types").CalcResult): string {
+  const m = result.members;
+  return (
+    [m.rafter, ...(m.hipRafter ? [m.hipRafter] : []), m.batten, m.wallPlate, m.post].map(memberCard).join("") +
+    (result.thrust ? tieCard(result.thrust) : "")
+  );
+}
+
+function thrustSection(t: import("./core/types").ThrustResult | null): string {
+  if (!t) return "";
+  return `
+  <div class="subresult">
+    <h3>Spærtryk og bindbjælke</h3>
+    <div class="subgrid">
+      <div class="subcell"><div class="sv">${t.thrustDesign.toFixed(1)} kN</div><div class="sl">Udadrettet tryk pr. spærfag (dim.)</div></div>
+      <div class="subcell"><div class="sv ${t.ok ? "" : "bad-text"}">${t.width}×${t.height} mm</div><div class="sl">Bindbjælke pr. spærfag</div></div>
+      <div class="subcell"><div class="sv">${t.nailsPerJoint} stk</div><div class="sl">Søm 3,1×90 i hver ende</div></div>
+    </div>
+    <ul class="subnotes">${t.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
+  </div>`;
+}
+
+function footingCells(
+  label: string,
+  c: import("./core/foundation").FootingCheck,
+  allowable: number,
+): string {
+  if (c.count === 0) return "";
+  const bearOk = c.bearingPressure <= allowable;
+  const upOk = c.upliftUtil <= 1;
+  return `
+    <h4>${label} · ${c.count} stk</h4>
+    <div class="subgrid">
+      <div class="subcell"><div class="sv">${c.side.toFixed(2)} m</div><div class="sl">Fundamentsside (kvadratisk)</div></div>
+      <div class="subcell"><div class="sv">${c.reaction.toFixed(1)} kN</div><div class="sl">Last ned (kar.)</div></div>
+      <div class="subcell"><div class="sv ${bearOk ? "" : "bad-text"}">${c.bearingPressure.toFixed(0)}/${allowable} kN/m²</div><div class="sl">Jordtryk / tilladt</div></div>
+      <div class="subcell"><div class="sv">${c.anchorForce.toFixed(1)} kN</div><div class="sl">Løft fra vind (dim.)</div></div>
+      <div class="subcell"><div class="sv ${upOk ? "" : "bad-text"}">${Math.round(c.upliftUtil * 100)}%</div><div class="sl">Udnyttelse mod løft</div></div>
+    </div>`;
+}
+
 function foundationSection(
   fnd: import("./core/foundation").FoundationResult,
 ): string {
   return `
   <div class="subresult">
     <h3>Punktfundamenter</h3>
+    ${footingCells("Hjørnestolper", fnd.corner, fnd.allowableBearing)}
+    ${footingCells("Mellemstolper", fnd.intermediate, fnd.allowableBearing)}
+    <h4>Samlet</h4>
     <div class="subgrid">
-      <div class="subcell"><div class="sv">${fnd.footingSide.toFixed(2)} m</div><div class="sl">Fundamentsside (kvadratisk)</div></div>
-      <div class="subcell"><div class="sv">${fnd.footingDepth.toFixed(2)} m</div><div class="sl">Dybde under terræn</div></div>
-      <div class="subcell"><div class="sv">${fnd.postReactionChar.toFixed(1)} kN</div><div class="sl">Last pr. stolpe (kar.)</div></div>
-      <div class="subcell"><div class="sv ${fnd.ok ? "" : "bad-text"}">${fnd.bearingPressure.toFixed(0)}/${fnd.allowableBearing} kN/m²</div><div class="sl">Jordtryk / tilladt</div></div>
       <div class="subcell"><div class="sv">${fnd.count} stk</div><div class="sl">Antal fundamenter</div></div>
-      <div class="subcell"><div class="sv">${(fnd.concreteVolume * fnd.count).toFixed(2)} m³</div><div class="sl">Beton i alt</div></div>
+      <div class="subcell"><div class="sv">${fnd.footingDepth.toFixed(2)} m</div><div class="sl">Dybde under terræn</div></div>
+      <div class="subcell"><div class="sv">${fnd.totalConcrete.toFixed(2)} m³</div><div class="sl">Beton i alt</div></div>
     </div>
     <ul class="subnotes">${fnd.notes.map((n) => `<li>${n}</li>`).join("")}</ul>
   </div>`;
@@ -532,12 +646,17 @@ function renderResults() {
   const L = result.loads;
   // Foundation + bracing reuse the same load model as the members.
   const loadsForExtras = computeLoads(state);
-  const fnd = dimensionFoundation(state, loadsForExtras, { soil: extra.soil });
+  const fnd = dimensionFoundation(state, loadsForExtras, {
+    soil: extra.soil,
+    bracedBaysLong: extra.bracedBaysLong,
+  });
   const brc = dimensionBracing(state, loadsForExtras, {
     braceType: extra.braceType,
     bracedBaysLong: extra.bracedBaysLong,
     bracedBaysGable: extra.bracedBaysGable,
   });
+  simPanel?.update(simContext());
+  const allOk = result.allOk && fnd.ok && brc.ok;
   const minPitch = MIN_PITCH[state.material.roofing];
   const pitchWarn =
     state.geometry.roofPitch < minPitch
@@ -566,9 +685,10 @@ function renderResults() {
 
   panel.innerHTML = `
   <h2><span class="num">✓</span> Resultat</h2>
-  <div class="result-banner ${result.allOk ? "ok" : "bad"}">
-    <span class="big">${result.allOk ? "Konstruktionen holder" : "Kræver justering"}</span>
-    <span>${result.allOk ? "med de valgte standarddimensioner" : "med standardtømmer — se noter"}</span>
+  <div class="result-banner ${allOk ? "ok" : "bad"}">
+    <span class="big">${allOk ? "Konstruktionen holder" : "Kræver justering"}</span>
+    <span>${allOk ? "med de valgte standarddimensioner" : "se de markerede punkter og noterne"}</span>
+    ${allOk ? "" : adviceLine()}
   </div>
 
   <div class="loads">
@@ -579,12 +699,10 @@ function renderResults() {
   </div>
 
   <div class="members">
-    ${memberCard(result.members.rafter)}
-    ${memberCard(result.members.batten)}
-    ${memberCard(result.members.wallPlate)}
-    ${memberCard(result.members.post)}
+    ${memberCards(result)}
   </div>
 
+  ${thrustSection(result.thrust)}
   ${foundationSection(fnd)}
   ${bracingSection(brc)}
 
@@ -640,7 +758,10 @@ function renderStage(result: import("./core/types").CalcResult) {
     csvBtn?.addEventListener("click", () => downloadCsv(bomToCsv(bom)));
   } else {
     const loadsForDraw = computeLoads(state);
-    const fnd = dimensionFoundation(state, loadsForDraw, { soil: extra.soil });
+    const fnd = dimensionFoundation(state, loadsForDraw, {
+      soil: extra.soil,
+      bracedBaysLong: extra.bracedBaysLong,
+    });
     const brc = dimensionBracing(state, loadsForDraw, {
       braceType: extra.braceType,
       bracedBaysLong: extra.bracedBaysLong,
@@ -696,7 +817,10 @@ function buildPrintDoc(
 ): string {
   const g = state.geometry;
   const loads = computeLoads(state);
-  const fnd = dimensionFoundation(state, loads, { soil: extra.soil });
+  const fnd = dimensionFoundation(state, loads, {
+    soil: extra.soil,
+    bracedBaysLong: extra.bracedBaysLong,
+  });
   const brc = dimensionBracing(state, loads, {
     braceType: extra.braceType,
     bracedBaysLong: extra.bracedBaysLong,
@@ -708,6 +832,7 @@ function buildPrintDoc(
     bracedBaysLong: extra.bracedBaysLong,
     braceType: extra.braceType,
   });
+  const allOk = result.allOk && fnd.ok && brc.ok;
   const bom = buildBillOfMaterials(state, result);
   const roofLabel: Record<string, string> = {
     saddle: "Sadeltag",
@@ -733,15 +858,14 @@ function buildPrintDoc(
     </div>
   </div>
   <div class="print-section">
-    <div class="result-banner ${result.allOk ? "ok" : "bad"}">
-      <span class="big">${result.allOk ? "Konstruktionen holder" : "Kræver justering"}</span>
+    <div class="result-banner ${allOk ? "ok" : "bad"}">
+      <span class="big">${allOk ? "Konstruktionen holder" : "Kræver justering"}</span>
+      ${allOk ? "" : adviceLine()}
     </div>
     <div class="members">
-      ${memberCard(result.members.rafter)}
-      ${memberCard(result.members.batten)}
-      ${memberCard(result.members.wallPlate)}
-      ${memberCard(result.members.post)}
+      ${memberCards(result)}
     </div>
+    ${thrustSection(result.thrust)}
     ${foundationSection(fnd)}
     ${bracingSection(brc)}
   </div>

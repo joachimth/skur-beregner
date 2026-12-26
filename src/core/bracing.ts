@@ -12,7 +12,8 @@
 // and, if timber, in compression with buckling.
 // ============================================================================
 
-import { STRENGTH_CLASSES } from "./timber";
+import { STRENGTH_CLASSES, bucklingFactor } from "./timber";
+import { deriveFrame } from "./geometry";
 import type { CalcInput, LoadResult } from "./types";
 import { isDuopitch } from "./types";
 
@@ -30,14 +31,20 @@ export interface BracingInput {
 
 export interface FaceBracing {
   face: "long" | "gable";
-  /** Total characteristic horizontal wind force on the face [kN]. */
+  /** Characteristic wind force these walls carry, from the face square to them [kN]. */
   windForce: number;
   /** Design (ULS) horizontal shear the bracing must carry [kN]. */
   shearDesign: number;
   /** Diagonal angle from horizontal [deg]. */
   diagonalAngle: number;
+  /** Width of the bay each diagonal spans [m]. */
+  bayWidth: number;
+  /** Braced bays in one wall that share the shear. */
+  bays: number;
   /** Axial force in one diagonal [kN]. */
   diagonalForce: number;
+  /** Chosen diagonal: a timber section b × h or a steel rod's diameter [mm]. */
+  section: { b: number; h: number } | { d: number };
   /** Recommendation string (section or rod). */
   recommendation: string;
   ok: boolean;
@@ -87,13 +94,7 @@ function sizeTimberBrace(
   for (const [b, h] of BRACE_SECTIONS) {
     const A = b * h; // mm²
     // Euler buckling about weak axis, pinned-pinned.
-    const i = b / Math.sqrt(12); // radius of gyration (weak) mm
-    const lambda = (length_m * 1000) / i;
-    const lambda_rel = (lambda / Math.PI) * Math.sqrt(p.fc0k / p.E0_05);
-    // EN 1995-1-1 buckling reduction kc
-    const beta_c = 0.2; // solid timber
-    const k = 0.5 * (1 + beta_c * (lambda_rel - 0.3) + lambda_rel * lambda_rel);
-    const kc = 1 / (k + Math.sqrt(k * k - lambda_rel * lambda_rel));
+    const kc = bucklingFactor(length_m * 1000, b, p);
     const cap = (kc * fc0d * A) / 1000; // kN
     if (cap >= force_kN) return { b, h, ok: true };
   }
@@ -103,38 +104,42 @@ function sizeTimberBrace(
 
 function braceFace(
   face: "long" | "gable",
-  faceWidth: number,
+  /** Width of the bay each diagonal spans [m]. */
+  bayWidth: number,
   height: number,
+  /** Area of the face the wind hits, square to this wall [m²]. */
+  windArea: number,
   bays: number,
   qp: number,
   input: CalcInput,
   braceType: BraceType,
 ): FaceBracing {
-  // Total wind force on the face (characteristic): net pressure × area.
-  const area = faceWidth * height; // m²
-  const windForce = CP_NET_WALL * qp * area; // kN characteristic
+  // Total wind force this wall direction carries (characteristic).
+  const windForce = CP_NET_WALL * qp * windArea; // kN
   // Design shear the bracing carries: half the force goes to the top/roof
   // diaphragm and is returned to ground through the wall bracing.
   const shearDesign = GAMMA_Q_WIND * windForce; // kN (conservative: full to bracing)
-  const perBay = shearDesign / Math.max(1, bays);
+  const perBay = shearDesign / bays;
 
-  // Diagonal geometry across one bay: bay width ≈ faceWidth/bays, rise = height.
-  const bayWidth = faceWidth / Math.max(1, bays);
+  // Diagonal geometry across one bay: rise = height.
   const angle = Math.atan2(height, bayWidth); // rad
   const diagLen = Math.hypot(bayWidth, height); // m
   const diagForce = perBay / Math.cos(angle); // axial in diagonal [kN]
 
   let recommendation: string;
+  let section: FaceBracing["section"];
   let ok: boolean;
   if (braceType === "steel_cross") {
     // A wind cross has two diagonals; each tension rod takes the full shear in
     // one wind direction. Size for the tension diagonal.
     const rod = sizeSteelRod(diagForce);
     recommendation = `Vindkryds: 2× stålstang Ø${rod.d} mm (S235) pr. felt`;
+    section = { d: rod.d };
     ok = rod.ok;
   } else {
     const sec = sizeTimberBrace(diagForce, diagLen, input.material.strengthClass);
     recommendation = `Trædiagonal ${sec.b}×${sec.h} mm pr. felt (tryk/træk)`;
+    section = { b: sec.b, h: sec.h };
     ok = sec.ok;
   }
 
@@ -143,7 +148,10 @@ function braceFace(
     windForce,
     shearDesign,
     diagonalAngle: (angle * 180) / Math.PI,
+    bayWidth,
+    bays,
     diagonalForce: diagForce,
+    section,
     recommendation,
     ok,
   };
@@ -168,23 +176,31 @@ export function dimensionBracing(
     geometry.roofType === "hip" ? 0.25 : geometry.roofType === "flat" ? 0.0 : 0.5;
   const gableHeight = geometry.wallHeight + rise * gableRiseFactor;
 
-  // Long wall face: length × eave height. Wind on gable pushes along length →
-  // resisted by bracing in the LONG walls. Gable face: width × gableHeight,
-  // wind on long side → resisted by bracing in the GABLE walls.
+  // Wind on a gable pushes along the length and is carried by the LONG walls;
+  // wind on a long side pushes across and is carried by the GABLE walls. So
+  // each wall is braced for the wind area of the face square to it.
+  // In a long wall the diagonals sit between neighbouring posts, so a bay is one
+  // post spacing wide however few of the bays are braced. A gable has no fixed
+  // post spacing: there the braced bays share the whole width.
+  const postBays = deriveFrame(geometry).postCount - 1;
+  const baysLong = Math.min(Math.max(1, brc.bracedBaysLong), postBays);
+  const baysGable = Math.max(1, brc.bracedBaysGable);
   const long = braceFace(
     "long",
-    geometry.length,
+    geometry.length / postBays,
     geometry.wallHeight,
-    brc.bracedBaysLong,
+    geometry.width * gableHeight,
+    baysLong,
     qp,
     input,
     brc.braceType,
   );
   const gable = braceFace(
     "gable",
-    geometry.width,
-    gableHeight,
-    brc.bracedBaysGable,
+    geometry.width / baysGable,
+    geometry.wallHeight,
+    geometry.length * geometry.wallHeight,
+    baysGable,
     qp,
     input,
     brc.braceType,
@@ -202,6 +218,10 @@ export function dimensionBracing(
       ? "Vindkryds med stålstænger virker kun i træk — der skal være ét kryds pr. afstivet felt, så begge vindretninger dækkes."
       : "Trædiagonaler dimensioneres for tryk (med søjlevirkning) — placér symmetrisk, gerne som modstillede par.",
   );
+  if (brc.bracedBaysLong > postBays)
+    notes.push(
+      `Langvæggen har kun ${postBays} fag mellem stolperne, så der er regnet med ${postBays} afstivede fag.`,
+    );
   notes.push(
     "Både tag (vindgitter/undertag som skive) og vægge skal afstives, og lasten skal føres ubrudt ned til fundament.",
   );

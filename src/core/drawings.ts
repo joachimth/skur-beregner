@@ -67,6 +67,7 @@ function tx(p: Pt, t: Transform): [number, number] {
   return [round(X), round(Y)];
 }
 
+const mm = (m: number) => (m * 1000).toFixed(0);
 const round = (n: number) => Math.round(n * 100) / 100;
 const fmt = (m: number) => `${(m * 1000).toFixed(0)} mm`;
 
@@ -164,7 +165,15 @@ export function drawCrossSection(
       `<line x1="${tx(a, t)[0]}" y1="${tx(a, t)[1]}" x2="${tx(b, t)[0]}" y2="${tx(b, t)[1]}" stroke="${o.stroke}" stroke-width="3" stroke-linecap="round"/>`,
     );
   }
-  // ridge/apex marker + collar tie hint for saddle
+  // tie beam (bindbjælke) between the rafter feet
+  if (result.thrust) {
+    const [ax, ay] = tx({ x: 0, y: g.wallHeight }, t);
+    const [bx] = tx({ x: g.width, y: g.wallHeight }, t);
+    parts.push(
+      `<line x1="${ax}" y1="${ay}" x2="${bx}" y2="${ay}" stroke="${o.stroke}" stroke-width="3"/>`,
+      `<text x="12" y="58" fill="${o.text}" font-size="12">Bindbjælke: ${result.thrust.width}×${result.thrust.height} mm for hvert spærfag</text>`,
+    );
+  }
   // dimensions
   parts.push(dimH({ x: 0, y: 0 }, { x: g.width, y: 0 }, 0.5, fmt(g.width), t, o));
   parts.push(
@@ -189,7 +198,7 @@ export function drawCrossSection(
   // rafter section callout (top-left, clear of dimension lines)
   const r = result.members.rafter;
   parts.push(
-    `<text x="12" y="42" fill="${o.text}" font-size="12">Spær: ${r.width}×${r.height} mm · c/c ${fmt(g.rafterSpacing)}</text>`,
+    `<text x="12" y="42" fill="${o.text}" font-size="12">Spær: ${r.width}×${r.height} mm · c/c ${fmt(f.rafterSpacing)}</text>`,
   );
 
   return svgWrap(parts.join("\n"), o, "Tværsnit");
@@ -235,7 +244,7 @@ export function drawSide(
     dimV({ x: 0, y: 0 }, { x: 0, y: g.wallHeight }, 0.5, fmt(g.wallHeight), t, o),
   );
   parts.push(
-    `<text x="12" y="${o.height - 12}" fill="${o.text}" font-size="12">${f.rafterCount} spær · ${f.postCount} stolper pr. side</text>`,
+    `<text x="12" y="${o.height - 12}" fill="${o.text}" font-size="12">${f.rafterCount} spær · ${f.postCount} stolper pr. side · c/c ${fmt(f.postSpacing)}</text>`,
   );
   return svgWrap(parts.join("\n"), o, "Langside (facade)");
 }
@@ -309,7 +318,7 @@ export function drawFoundationBracing(
   const o = { ...DEFAULTS, ...opts };
   const f = deriveFrame(g);
   const depth = fnd.footingDepth;
-  const side = fnd.footingSide;
+  const side = fnd.corner.side; // the dimensioned footing is a corner one
   // Model bbox: full length, from below the footing up to the eave.
   const bbox: Pt[] = [
     { x: -0.3, y: -depth - 0.2 },
@@ -330,11 +339,13 @@ export function drawFoundationBracing(
 
   // --- Posts + footings at each post position ---
   const postW = 0.1; // schematic post width [m]
-  for (const px of f.postXs) {
+  const lastPost = f.postXs.length - 1;
+  for (const [i, px] of f.postXs.entries()) {
+    const s = i === 0 || i === lastPost ? side : fnd.intermediate.side;
     // post from ground to eave
     parts.push(rectM(px - postW / 2, 0, postW, g.wallHeight, t, "rgba(160,120,60,0.25)", o.stroke));
     // square footing centred on post, buried to depth
-    parts.push(rectM(px - side / 2, -depth, side, depth, t, "rgba(120,140,160,0.18)", o.stroke));
+    parts.push(rectM(px - s / 2, -depth, s, depth, t, "rgba(120,140,160,0.18)", o.stroke));
   }
 
   // --- Bracing in the first N bays (diagonal timber or steel cross) ---
@@ -375,8 +386,8 @@ export function drawFoundationBracing(
       ? `Vindkryds (stål): ${brc.long.recommendation}`
       : `Diagonal (træ): ${brc.long.recommendation}`;
   const lines2 = [
-    `Punktfundament ${(side * 1000).toFixed(0)}×${(side * 1000).toFixed(0)} mm, dybde ${(depth * 1000).toFixed(0)} mm (frostfri)`,
-    `Jordtryk ${fnd.bearingPressure.toFixed(0)} / tilladt ${fnd.allowableBearing.toFixed(0)} kN/m²`,
+    `Punktfundament ${mm(side)}×${mm(side)} mm i hjørner${fnd.intermediate.count > 0 ? `, ${mm(fnd.intermediate.side)}×${mm(fnd.intermediate.side)} mm ved mellemstolper` : ""}, dybde ${mm(depth)} mm (frostfri)`,
+    `Løft fra vind i hjørner ${fnd.corner.anchorForce.toFixed(1)} kN (dim.) · jordtryk ${Math.max(fnd.corner.bearingPressure, fnd.bearingPressure).toFixed(0)} / tilladt ${fnd.allowableBearing.toFixed(0)} kN/m²`,
     `${braceTxt} — ${bays} afstivet fag, vinkel ${brc.long.diagonalAngle.toFixed(0)}°`,
   ];
   lines2.forEach((txt, i) => {
