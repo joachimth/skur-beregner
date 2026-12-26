@@ -24,6 +24,7 @@ import {
   selfWeightPerMetre,
   type TimberProps,
 } from "./timber";
+import { deriveFrame } from "./geometry";
 import type { CalcInput, LoadResult, MemberResult, ThrustResult } from "./types";
 import { isDuopitch } from "./types";
 
@@ -69,18 +70,19 @@ export function dimensionRafterThrust(
   const pitch = (g.roofPitch * Math.PI) / 180;
   const cosP = Math.cos(pitch);
   const L = g.width;
+  const spacing = deriveFrame(g).rafterSpacing;
   const rise = (L / 2) * Math.tan(pitch);
 
   // Vertical load on plan [kN/m²], incl. the rafters themselves.
   const rafterSelf =
     selfWeightPerMetre(rafter.width, rafter.height, props.rho_mean) /
-    g.rafterSpacing;
+    spacing;
   const dead = (loads.deadRoof + rafterSelf) / cosP;
   const snow = loads.snow;
   const uplift = Math.abs(Math.min(0, loads.windRoofSuction));
 
   // Thrust in one rafter pair per kN/m² of vertical load.
-  const perLoad = ((L * L) / (8 * rise)) * g.rafterSpacing;
+  const perLoad = ((L * L) / (8 * rise)) * spacing;
   const thrustChar = perLoad * (dead + snow);
   const thrustDesign = perLoad * (GAMMA_G * dead + GAMMA_Q * snow);
   const compressionDesign = Math.max(

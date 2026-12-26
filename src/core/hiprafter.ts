@@ -65,7 +65,7 @@ export function dimensionHipRafter(
   const area = (g.width * inset) / 4; // m² on plan
 
   const common =
-    selfWeightPerMetre(rafter.width, rafter.height, p.rho_mean) / g.rafterSpacing;
+    selfWeightPerMetre(rafter.width, rafter.height, p.rho_mean) / shape.rafterSpacing;
   const Pg0 = ((loads.deadRoof + common) / cosP) * area; // kN
   const Pq = loads.snow * area; // kN
   const k = kmod(sc, "short");

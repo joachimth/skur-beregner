@@ -5,6 +5,7 @@
 // ============================================================================
 
 import { checkBeam, type BeamLoads } from "./beam";
+import { deriveFrame } from "./geometry";
 import { computeLoads } from "./loads";
 import { dimensionHipRafter } from "./hiprafter";
 import { dimensionPost } from "./post";
@@ -88,6 +89,8 @@ export function dimensionShed(input: CalcInput): CalcResult {
     ? geometry.width / 2
     : geometry.width;
   const rafterSpan = horizRun / cosP; // m along slope
+  // The distances they really stand at, not the ones asked for.
+  const { rafterSpacing, postSpacing } = deriveFrame(geometry);
 
   // =====================================================================
   // 1) RAFTER (spær) — carries roof dead + snow over its slope span.
@@ -98,13 +101,13 @@ export function dimensionShed(input: CalcInput): CalcResult {
     (b, h) => {
       const selfW = selfWeightPerMetre(b, h, props.rho_mean); // kN/m
       // dead: roofing (per roof plane) × tributary width  + rafter self-wt
-      const gk = loads.deadRoof * geometry.rafterSpacing + selfW; // kN/m along slope
+      const gk = loads.deadRoof * rafterSpacing + selfW; // kN/m along slope
       // snow given on plan; line load on slope = s_plan × spacing (already on plan),
       // acting vertically — for a slope beam the component along the member's
       // strong axis is s_plan×spacing×cos... but span is along slope, so the
       // vertical UDL over slope length integrates to s_plan×spacing×horizRun.
       // Equivalent UDL along slope = s_plan × spacing × cos(pitch).
-      const qk = loads.snow * geometry.rafterSpacing * cosP; // kN/m along slope
+      const qk = loads.snow * rafterSpacing * cosP; // kN/m along slope
       return { gk, qk, duration: "short", psi2: PSI2_SNOW };
     },
     rafterSpan,
@@ -127,7 +130,7 @@ export function dimensionShed(input: CalcInput): CalcResult {
       const qk = loads.snow * battenSpacing * cosP;
       return { gk, qk, duration: "short", psi2: PSI2_SNOW };
     },
-    geometry.rafterSpacing,
+    rafterSpacing,
     props,
     sc,
     "Taglægte",
@@ -153,7 +156,7 @@ export function dimensionShed(input: CalcInput): CalcResult {
       const qk = eaveLine_q;
       return { gk, qk, duration: "short", psi2: PSI2_SNOW };
     },
-    geometry.postSpacing,
+    postSpacing,
     props,
     sc,
     "Rem",
@@ -188,6 +191,14 @@ export function dimensionShed(input: CalcInput): CalcResult {
   notes.push(
     `Egenlast tag (${material.roofing}): ${loads.deadRoof.toFixed(2)} kN/m² tagplan. Partialkoeff.: γG = 1,2 / γQ = 1,5.`,
   );
+  const moved = [
+    ["Spærene", rafterSpacing, geometry.rafterSpacing] as const,
+    ["Stolperne", postSpacing, geometry.postSpacing] as const,
+  ].filter(([, real, asked]) => Math.abs(real - asked) > 0.005);
+  for (const [who, real, asked] of moved)
+    notes.push(
+      `${who} fordeles jævnt på længden og står derfor med ${real.toFixed(2)} m mellem sig, ikke ${asked.toFixed(2)} m. Der er regnet med ${real.toFixed(2)} m.`,
+    );
   notes.push(
     "Stolperne er regnet for vind på væggen og last fra taget på samme tid. Det kræver, at beklædning eller løsholter holder dem sidelæns for mindst hver 1,2 m.",
   );

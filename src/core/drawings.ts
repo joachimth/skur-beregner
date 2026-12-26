@@ -198,7 +198,7 @@ export function drawCrossSection(
   // rafter section callout (top-left, clear of dimension lines)
   const r = result.members.rafter;
   parts.push(
-    `<text x="12" y="42" fill="${o.text}" font-size="12">Spær: ${r.width}×${r.height} mm · c/c ${fmt(g.rafterSpacing)}</text>`,
+    `<text x="12" y="42" fill="${o.text}" font-size="12">Spær: ${r.width}×${r.height} mm · c/c ${fmt(f.rafterSpacing)}</text>`,
   );
 
   return svgWrap(parts.join("\n"), o, "Tværsnit");
@@ -244,7 +244,7 @@ export function drawSide(
     dimV({ x: 0, y: 0 }, { x: 0, y: g.wallHeight }, 0.5, fmt(g.wallHeight), t, o),
   );
   parts.push(
-    `<text x="12" y="${o.height - 12}" fill="${o.text}" font-size="12">${f.rafterCount} spær · ${f.postCount} stolper pr. side</text>`,
+    `<text x="12" y="${o.height - 12}" fill="${o.text}" font-size="12">${f.rafterCount} spær · ${f.postCount} stolper pr. side · c/c ${fmt(f.postSpacing)}</text>`,
   );
   return svgWrap(parts.join("\n"), o, "Langside (facade)");
 }

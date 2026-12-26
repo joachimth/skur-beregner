@@ -90,9 +90,7 @@ export function dimensionPost(
   const g = input.geometry;
   const p = STRENGTH_CLASSES[input.material.strengthClass];
   const height = tallestPost(input);
-  // The posts are spread evenly, so they can stand further apart than asked for.
-  const { postCount } = deriveFrame(g);
-  const spacing = Math.max(g.postSpacing, g.length / (postCount - 1));
+  const spacing = deriveFrame(g).postSpacing;
   // Each long wall carries half of the roof.
   const roof = (g.width / 2) * spacing; // m² on plan
   const cosP = Math.cos((g.roofPitch * Math.PI) / 180);

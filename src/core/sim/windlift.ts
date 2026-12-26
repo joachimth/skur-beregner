@@ -86,7 +86,7 @@ export function windLift(
         side * side * foundation.footingDepth * CONCRETE_DENSITY);
     return { uplift, hold, util: uplift / hold };
   };
-  const sp = g.postSpacing;
+  const sp = shape.postSpacing;
   const corner = post(
     sp / 2,
     sp / 2 + g.width / 4,

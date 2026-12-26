@@ -12,6 +12,7 @@ import {
   type FoundationResult,
   type SoilType,
 } from "../foundation";
+import { deriveFrame } from "../geometry";
 import { computeLoads } from "../loads";
 import type { CalcInput } from "../types";
 
@@ -79,6 +80,6 @@ export function soilTest(
     allowable,
     corner,
     middle,
-    tilt: diff > 0 ? input.geometry.postSpacing / diff : Infinity,
+    tilt: diff > 0 ? deriveFrame(input.geometry).postSpacing / diff : Infinity,
   };
 }

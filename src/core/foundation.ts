@@ -4,7 +4,7 @@
 // Danish frost-depth rules.
 //
 // Load path: roof vertical load (dead + snow) → eave line load → post reaction.
-// A post carries the tributary = postSpacing × width/2 (one wall side) of
+// A post carries the tributary = the real post spacing × width/2 (one wall side) of
 // roof plan area, plus its own + wall self-weight. We take the ULS reaction for
 // the footing plan size and the characteristic reaction for the bearing check
 // (allowable-stress style, which is how small footings are sized in practice).
@@ -12,6 +12,7 @@
 // so they are checked and sized separately.
 // ============================================================================
 
+import { deriveFrame } from "./geometry";
 import type { CalcInput, LoadResult } from "./types";
 import { isDuopitch } from "./types";
 
@@ -201,8 +202,7 @@ export function dimensionFoundation(
     return { check, Nd, requiredSide };
   };
 
-  const postCount = Math.max(2, Math.round(geometry.length / geometry.postSpacing) + 1);
-  const sp = geometry.postSpacing;
+  const { postCount, postSpacing: sp } = deriveFrame(geometry);
   const bayCount = postCount - 1;
   const bracedBays = Math.min(Math.max(1, fnd.bracedBaysLong ?? bayCount), bayCount);
   const tipping = overturningUplift(

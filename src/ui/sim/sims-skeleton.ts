@@ -8,6 +8,7 @@ import {
   type ShedFrameOptions,
   type SnowKind,
 } from "../../core/sim/shedframe";
+import { deriveFrame } from "../../core/geometry";
 import { leanTest, snowCapacity, snowTest, tieTest } from "../../core/sim/skeleton";
 import {
   enlarge,
@@ -213,7 +214,7 @@ export const tieSim: Simulation = {
       ? null
       : "Pulttag og fladt tag har ingen bindbjælker, for spærene skubber ikke væggene ud. Vælg sadeltag eller valmtag øverst for at prøve.",
   controls: (ctx) => {
-    const n = Math.max(2, Math.round(ctx.input.geometry.length / ctx.input.geometry.rafterSpacing) + 1);
+    const n = deriveFrame(ctx.input.geometry).rafterCount;
     return [
       {
         kind: "slider",
