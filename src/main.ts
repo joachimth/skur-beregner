@@ -452,14 +452,16 @@ function utilClass(u: number): string {
 function memberCard(
   m: import("./core/types").MemberResult,
 ): string {
-  const u = Math.max(m.bendingUtil, m.shearUtil, m.deflectionUtil);
+  const u = Math.max(m.bendingUtil, m.shearUtil, m.deflectionUtil, m.combinedUtil ?? 0);
   const pct = Math.min(100, Math.round(u * 100));
   const govLabel =
     m.governing === "bending"
       ? "bøjning"
       : m.governing === "shear"
         ? "forskydning"
-        : "nedbøjning";
+        : m.governing === "combined"
+          ? "bøjning og tryk sammen"
+          : "nedbøjning";
   return `
   <div class="member">
     <div class="mname">${m.name}</div>
@@ -485,7 +487,7 @@ function tieCard(t: import("./core/types").ThrustResult): string {
 function memberCards(result: import("./core/types").CalcResult): string {
   const m = result.members;
   return (
-    [m.rafter, m.batten, m.wallPlate, m.post].map(memberCard).join("") +
+    [m.rafter, ...(m.hipRafter ? [m.hipRafter] : []), m.batten, m.wallPlate, m.post].map(memberCard).join("") +
     (result.thrust ? tieCard(result.thrust) : "")
   );
 }

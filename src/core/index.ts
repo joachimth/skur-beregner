@@ -8,5 +8,7 @@ export * from "./geometry";
 export * from "./drawings";
 export * from "./foundation";
 export * from "./rafterthrust";
+export * from "./post";
+export * from "./hiprafter";
 export * from "./bracing";
 export * from "./billofmaterials";

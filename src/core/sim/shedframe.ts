@@ -225,6 +225,7 @@ export function buildShedFrame(
   // shorter rafter from the long wall or the gable meets them.
   const hipNode = new Map<string, number>();
   const hipKey = (end: number, side: number, t: number) => `${end}/${side}/${t.toFixed(4)}`;
+  const grat = m.hipRafter ?? m.rafter;
   if (hip) {
     const ridgeEnds = [ridgeZ0, ridgeZ1].map((z) => f.node([cx, shape.ridgeHeight, z]));
     const share = (z: number, end: number) => (end ? g.length - z : z) / ridgeZ0;
@@ -251,8 +252,8 @@ export function buildShedFrame(
           const el = f.beam(
             nodes[a - 1],
             nodes[a],
-            mm(m.rafter.width),
-            mm(m.rafter.height),
+            mm(grat.width),
+            mm(grat.height),
             E,
             "gratspaer",
             {

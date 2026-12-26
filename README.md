@@ -13,7 +13,9 @@ Web-baseret **statisk fordimensionering af skure** efter **Eurocode 5 (EN 1995-1
   - **Vind** efter EN 1991-1-4 + DK NA (spidshastighedstryk qp via terrænkategori og referencehøjde, vb,0 24 m/s som standard).
   - **Egenlast** af valgt tagbeklædning + tømmerets egenvægt.
 - **Dimensionering** af hvert bærende element med automatisk valg af letteste standardtværsnit der eftervises:
-  - **Spær**, **taglægte**, **stolpe**, **rem** og **bindbjælke**.
+  - **Spær**, **gratspær** (valmtag), **taglægte**, **stolpe**, **rem** og **bindbjælke**.
+  - Stolper eftervises for vind og taglast på samme tid, også når vinden løfter. På pulttag og fladt tag regnes de med den høje sides højde.
+  - Gratspær eftervises for bøjning og tryk på samme tid. Trækket i remmene ved hjørnerne vises, men hjørnesamlingen er ikke eftervist. Tallet er omtrentligt: på små valmtage med lav hældning giver 3D-modellen op til cirka 30 % mere.
   - Eftervisning af **bøjning**, **forskydning** (med kcr) og **nedbøjning** (inkl. krybning, kdef) efter EN 1995-1-1.
   - Partialkoefficienter γG = 1,2 / γQ = 1,5, γM = 1,3, kmod efter anvendelsesklasse og lastvarighed.
 - **Punktfundamenter:** lodret last pr. stolpe → nødvendig kvadratisk fundamentsstørrelse mod jordens bæreevne (jordtype vælges), med dansk frostfri dybde (min. 0,9 m). Giver størrelse, dybde, jordtryk, betonmængde og antal.
@@ -36,7 +38,6 @@ Resultatet er en **kvalificeret fordimensionering** til overslag og materialeind
 ### Det regner simuleringerne ikke med
 
 - **Bolte, søm og beslag** er kun regnet som fjedre med en typisk stivhed. Om de holder, er ikke eftervist.
-- **Gratspær i valmtag** får samme mål som de andre spær. Test snelast viser, når det er for lidt, men dimensioneringen vælger dem ikke større.
 - **Vis luftstrøm** er regnet på forhånd for standardskuret (4 × 6 m, sadeltag, 20°) og følger ikke dine mål.
 - **Test tagrende** bruger formlerne fra EN 12056-3. Den regnmængde, DS 432 kræver, er ikke med.
 - **Undgå kondens** bruger vejret i 2019 ved 56° N, 10,5° Ø fra [NASA POWER](https://power.larc.nasa.gov/).
@@ -46,7 +47,7 @@ Resultatet er en **kvalificeret fordimensionering** til overslag og materialeind
 | | |
 |---|---|
 | Stack | Vite + TypeScript, Three.js |
-| Tests | Vitest (124 tests — laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger, simuleringer) |
+| Tests | Vitest (132 tests — laster, bjælker, dimensionering, stolper, gratspær, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger, simuleringer) |
 | Deploy | GitHub Actions → GitHub Pages (workflow-build, kun fra `main`) |
 
 ### Udvikling
@@ -68,6 +69,8 @@ Al ingeniørlogik ligger i `src/core/` og er ren, testbar TypeScript uden UI-afh
 - `beam.ts` — bjælke-eftervisning (bøjning, forskydning m. kcr, nedbøjning m. krybning)
 - `dimension.ts` — auto-dimensionering af spær, lægter, stolper, rem
 - `foundation.ts` — punktfundamenter (jordtryk, løft fra vind, frostdybde, betonvolumen)
+- `post.ts` — stolper (bøjning og normalkraft, søjlevirkning)
+- `hiprafter.ts` — gratspær i valmtag
 - `rafterthrust.ts` — spærtryk, bindbjælke og sømsamling
 - `bracing.ts` — vindafstivning (trædiagonaler / stål-vindkryds, cp-netto)
 - `billofmaterials.ts` — stykliste med standardlængder, spildtillæg, CSV-eksport
@@ -76,7 +79,7 @@ Al ingeniørlogik ligger i `src/core/` og er ren, testbar TypeScript uden UI-afh
 - `sim/` — simuleringerne: `frame3d.ts` (3D-rammeløser), `shedframe.ts` og `skeleton.ts` (skelettet), `windlift.ts`, `soil.ts`, `solar.ts`, `gutter.ts`, `condensation.ts` og `airflow.ts`. Visningen ligger i `src/ui/sim/`, færdige data i `src/data/`
 - `types.ts` — fælles typer og hjælpefunktioner (RoofType, isDuopitch, isMonoplane)
 
-Testet med Vitest — **124 tests** dækker laster, bjælker, dimensionering, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger og simuleringer.
+Testet med Vitest — **132 tests** dækker laster, bjælker, dimensionering, stolper, gratspær, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger og simuleringer.
 
 ## Licens
 

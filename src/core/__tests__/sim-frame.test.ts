@@ -119,7 +119,7 @@ describe("shed frame", () => {
     }
   });
 
-  it("hip rafters carry more than the common rafters of the same size", () => {
+  it("hip rafters use more of their strength than the common rafters", () => {
     const r = snowTest(model(input({ roofType: "hip" }), { skin: "battens" }), 0.8);
     expect(r.hipUse).toBeGreaterThan(1.5 * r.rafterUse);
     expect(snowTest(model(input()), 0.8).hipUse).toBe(0);

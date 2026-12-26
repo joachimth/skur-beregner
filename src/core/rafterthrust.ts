@@ -126,10 +126,6 @@ export function dimensionRafterThrust(
     notes.push(
       `Når vinden løfter i taget, vender kraften: bindbjælken er også eftervist for ${compressionDesign.toFixed(1)} kN tryk med søjlevirkning.`,
     );
-  if (g.roofType === "hip")
-    notes.push(
-      "Valmtag: gratspærenes tryk i hjørnerne er ikke regnet med — remmene skal samles trækfast i hjørnerne.",
-    );
   if (!ok)
     notes.push(
       jointOk

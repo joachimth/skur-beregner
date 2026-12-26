@@ -75,6 +75,36 @@ describe("bill of materials — quantities", () => {
   });
 });
 
+describe("bill of materials — posts and hip rafters", () => {
+  const bomFor = (o: Partial<CalcInput["geometry"]>) => {
+    const input = makeInput(o);
+    const result = dimensionShed(input);
+    return { result, bom: buildBillOfMaterials(input, result) };
+  };
+
+  it("lists the taller posts on the high side of a monopitch roof", () => {
+    const posts = bomFor({ roofType: "mono" }).bom.lines.filter((l) =>
+      l.item.startsWith("Stolpe"),
+    );
+    expect(posts.map((l) => l.pieceLength)).toEqual([2.2, 3.29]);
+    expect(posts.map((l) => l.qty)).toEqual([3, 3]);
+  });
+
+  it("lists hip rafters in their own size and counts their volume", () => {
+    const { result, bom } = bomFor({ roofType: "hip" });
+    const hip = result.members.hipRafter!;
+    const line = bom.lines.find((l) => l.item.startsWith("Gratspær"))!;
+    expect(line.section).toBe(`${hip.width}×${hip.height} mm`);
+    const volume = bom.lines
+      .filter((l) => l.unit === "lbm")
+      .reduce((sum, l) => {
+        const [b, h] = l.section.split(/[× ]/).map(Number);
+        return sum + (b * h * l.totalMetres) / 1e6;
+      }, 0);
+    expect(bom.timberVolume).toBeCloseTo(volume * 1.1, 2);
+  });
+});
+
 describe("bill of materials — stock lengths & waste", () => {
   it("rounds every cut length up to a standard stock length", () => {
     const input = makeInput();

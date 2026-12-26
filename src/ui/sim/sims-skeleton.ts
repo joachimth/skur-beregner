@@ -78,7 +78,6 @@ export const snowSim: Simulation = {
   notes: [
     "Kræfter og bøjning er regnet i en model af hele skelettet med de dimensioner, beregneren har valgt. Styrken er regnet med sikkerhed: 1,5 på sne og 1,2 på egenvægt.",
     "Grænsen for bøjning er spændvidden delt med 300. Beregneren øverst bruger enklere formler og kan derfor give lidt andre tal.",
-    "Gratspærene i et valmtag er regnet i samme mål som de andre spær, for beregningen øverst giver dem ikke deres egen dimension.",
     NOT_CHECKED,
   ],
   controls: () => [

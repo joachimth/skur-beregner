@@ -106,8 +106,15 @@ export interface MemberResult {
   shearUtil: number;
   /** Deflection utilisation against the applicable limit (0..1). */
   deflectionUtil: number;
+  /**
+   * Bending and force along the member together (0..1), EN 1995-1-1 §6.2.3-6.2.4
+   * and §6.3.2. Only for members that carry both: posts and hip rafters.
+   */
+  combinedUtil?: number;
+  /** Largest compression along the member [kN], design. */
+  NEd?: number;
   /** Governing check name. */
-  governing: "bending" | "shear" | "deflection";
+  governing: "bending" | "shear" | "deflection" | "combined";
   /** Design moment MEd [kNm]. */
   MEd: number;
   /** Line load on the member wEd [kN/m] (design, ULS). */
@@ -144,6 +151,8 @@ export interface CalcResult {
     batten: MemberResult; // lægte / taglægte
     post: MemberResult; // stolpe
     wallPlate: MemberResult; // rem
+    /** Gratspær — only on hip roofs. */
+    hipRafter?: MemberResult;
   };
   /** Rafter thrust and tie beam — null for roofs without a ridge. */
   thrust: ThrustResult | null;
