@@ -238,6 +238,8 @@ export function buildShedFrame(
           .filter((t) => t > 0.001 && t < 0.999)
           .sort((a, b) => a - b)
           .filter((t, a, all) => a === 0 || t - all[a - 1] > 1e-4);
+        // Without shorter rafters the roof surface still needs a node to hold on to.
+        if (!ts.length) ts.push(0.5);
         const nodes = [plateAt(side, end ? g.length : 0)];
         hipNode.set(hipKey(end, side, 1), ridgeEnds[end]);
         for (const t of ts) {
@@ -496,11 +498,21 @@ export function buildShedFrame(
   for (let a = 1; a < shape.rafterXs.length; a++) {
     const z0 = shape.rafterXs[a - 1];
     const z1 = shape.rafterXs[a];
+    // On a short hip roof there may be no rafter between the hip rafters: there the
+    // battens and the roof surface run from one hip rafter to the other.
+    const hipToHip = hip && shape.rafterXs.length === 2;
     const lines = duo
-      ? [0, 1].map((side) => [
-          [plateAt(side, z0), mids[a - 1][side], last(slopes[side][a - 1])],
-          [plateAt(side, z1), mids[a][side], last(slopes[side][a])],
-        ])
+      ? [0, 1].map((side) =>
+          hipToHip
+            ? hips.map((end) => {
+                const line = end[side];
+                return [line[0], line[Math.floor(line.length / 2)], last(line)];
+              })
+            : [
+                [plateAt(side, z0), mids[a - 1][side], last(slopes[side][a - 1])],
+                [plateAt(side, z1), mids[a][side], last(slopes[side][a])],
+              ],
+        )
       : [
           [
             [plateAt(0, z0), mids[a - 1][0], plateAt(1, z0)],

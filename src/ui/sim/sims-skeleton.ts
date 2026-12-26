@@ -393,14 +393,16 @@ export const braceSim: Simulation = {
         const other = dir === "x" ? "gavlene" : "langsiderne";
         return {
           level: fallen ? "bad" : levelOf(use),
-          status: fallen
+          status: !r.standsAlone
+            ? "Skelettet kan ikke bære sin egen vægt, heller ikke uden vind. Taget er for fladt eller for bredt."
+            : fallen
             ? `Skuret vælter. ${matters ? "Vinden er stærkere, end skelettet kan stå imod." : `Når vinden blæser her, er det skråstiverne i ${other}, der skal holde.`}`
             : use > 1
               ? `Skuret hælder ${mm(r.lean)}. Det er over grænsen på ${mm(r.limit)}.`
               : `Skuret hælder ${mm(r.lean)}. Grænsen er ${mm(r.limit)}.`,
           cells: [
             {
-              value: fallen ? "Vælter" : mm(r.lean),
+              value: !r.standsAlone ? "Falder" : fallen ? "Vælter" : mm(r.lean),
               label: "hælder væggen midt på skuret",
               level: fallen ? "bad" : levelOf(use),
             },

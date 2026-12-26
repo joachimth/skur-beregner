@@ -295,6 +295,7 @@ input[type="range"] {
 /* ---- Results ---- */
 .result-banner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 14px 16px;
@@ -316,6 +317,10 @@ input[type="range"] {
 .result-banner .big {
   font-size: 20px;
   font-family: var(--serif);
+}
+.result-banner .advice {
+  flex-basis: 100%;
+  color: var(--ink);
 }
 
 .members {

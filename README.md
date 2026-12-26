@@ -48,7 +48,7 @@ Resultatet er en **kvalificeret fordimensionering** til overslag og materialeind
 | | |
 |---|---|
 | Stack | Vite + TypeScript, Three.js |
-| Tests | Vitest (138 tests — laster, bjælker, dimensionering, stolper, gratspær, afstande, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger, simuleringer) |
+| Tests | Vitest (145 tests — laster, bjælker, dimensionering, stolper, gratspær, afstande, råd, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger, simuleringer) |
 | Deploy | GitHub Actions → GitHub Pages (workflow-build, kun fra `main`) |
 
 ### Udvikling
@@ -72,6 +72,7 @@ Al ingeniørlogik ligger i `src/core/` og er ren, testbar TypeScript uden UI-afh
 - `foundation.ts` — punktfundamenter (jordtryk, løft fra vind, frostdybde, betonvolumen)
 - `post.ts` — stolper (bøjning og normalkraft, søjlevirkning)
 - `hiprafter.ts` — gratspær i valmtag
+- `advice.ts` — råd om, hvad der skal ændres, når skuret ikke holder
 - `rafterthrust.ts` — spærtryk, bindbjælke og sømsamling
 - `bracing.ts` — vindafstivning (trædiagonaler / stål-vindkryds, cp-netto)
 - `billofmaterials.ts` — stykliste med standardlængder, spildtillæg, CSV-eksport
@@ -80,7 +81,7 @@ Al ingeniørlogik ligger i `src/core/` og er ren, testbar TypeScript uden UI-afh
 - `sim/` — simuleringerne: `frame3d.ts` (3D-rammeløser), `shedframe.ts` og `skeleton.ts` (skelettet), `windlift.ts`, `soil.ts`, `solar.ts`, `gutter.ts`, `condensation.ts` og `airflow.ts`. Visningen ligger i `src/ui/sim/`, færdige data i `src/data/`
 - `types.ts` — fælles typer og hjælpefunktioner (RoofType, isDuopitch, isMonoplane)
 
-Testet med Vitest — **138 tests** dækker laster, bjælker, dimensionering, stolper, gratspær, afstande, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger og simuleringer.
+Testet med Vitest — **145 tests** dækker laster, bjælker, dimensionering, stolper, gratspær, afstande, råd, geometri, fundamenter, spærtryk, afstivning, stykliste, tegninger og simuleringer.
 
 ## Licens
 

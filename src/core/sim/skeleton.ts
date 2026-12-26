@@ -207,6 +207,8 @@ export interface LeanResult extends FrameState {
   braceForce: number;
   /** Total horizontal wind force [kN]. */
   windForce: number;
+  /** False when it gives way under its own weight, before any wind. */
+  standsAlone: boolean;
 }
 
 export function leanTest(model: ShedModel, gust: number, dir: "x" | "z"): LeanResult {
@@ -239,6 +241,9 @@ export function leanTest(model: ShedModel, gust: number, dir: "x" | "z"): LeanRe
     cornerLean,
     limit: model.input.geometry.wallHeight / 300,
     braceForce,
+    standsAlone:
+      solution.stable ||
+      model.frame.solve(dead, { secondOrder: true, plastic: true }).stable,
     windForce: Math.abs(model.frame.totalLoad(wind)[axis]),
   };
 }

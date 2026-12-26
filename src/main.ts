@@ -13,6 +13,7 @@ import {
   type SoilType,
 } from "./core/foundation";
 import { dimensionBracing, type BraceType } from "./core/bracing";
+import { adviceText, adviseShed } from "./core/advice";
 import { buildBillOfMaterials, bomToCsv } from "./core/billofmaterials";
 import { createThreeView, type ThreeHandle } from "./ui/three-view";
 import type { SimPanel } from "./ui/sim/panel";
@@ -443,6 +444,16 @@ function wireForm() {
 // ---------------------------------------------------------------------------
 // Results rendering
 // ---------------------------------------------------------------------------
+/** One line under the verdict on what would make the shed hold, if anything does. */
+function adviceLine(): string {
+  const advice = adviseShed(state, extra);
+  return `<div class="advice">${
+    advice
+      ? adviceText(advice)
+      : "Stejlere tag, mindre bredde og mere afstivning er ikke nok. Prøv et kortere eller lavere skur."
+  }</div>`;
+}
+
 function utilClass(u: number): string {
   if (u > 1.0) return "bad";
   if (u > 0.85) return "warn";
@@ -677,6 +688,7 @@ function renderResults() {
   <div class="result-banner ${allOk ? "ok" : "bad"}">
     <span class="big">${allOk ? "Konstruktionen holder" : "Kræver justering"}</span>
     <span>${allOk ? "med de valgte standarddimensioner" : "se de markerede punkter og noterne"}</span>
+    ${allOk ? "" : adviceLine()}
   </div>
 
   <div class="loads">
@@ -848,6 +860,7 @@ function buildPrintDoc(
   <div class="print-section">
     <div class="result-banner ${allOk ? "ok" : "bad"}">
       <span class="big">${allOk ? "Konstruktionen holder" : "Kræver justering"}</span>
+      ${allOk ? "" : adviceLine()}
     </div>
     <div class="members">
       ${memberCards(result)}
